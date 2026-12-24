@@ -20,8 +20,8 @@ description: How to change Forever Auctionator Ledger - branch, test, changelog 
   be missing on the Forever client, as the code around it does, and skip secret values the same way.
 - Keep the diff to the task; match the style around you. No reformatting.
 - Write the failing test first in the matching `tests/*.lua` file, then the code.
-- Never add a path that spends, posts, cancels, mails or trades without the player's press, or runs text
-  as code. The Sniper's Buy then Confirm is the only purchase path.
+- Protected actions (auction buy, post and cancel) run only from the player's press, as WoW requires.
+  Never run text as code.
 
 ## Checks
 

@@ -34,7 +34,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices. Prof
 
 - Interface 16001 (WoW: Forever). Auctionator is required and is the only price source. Never copy Auctionator code.
 - Auctionator is reached only from `Source/Integration/`: no other file names its global (`Auctionator`, `AuctionatorTabs_Selling`, ...) or its saved variables (`AUCTIONATOR_POSTING_HISTORY`), `Auctionator.API.v1` included. Prefer `Auctionator.API.v1`. An internal (its price database, event bus, tooltip hook, formatters, Selling tab, posting history) is allowed only there, behind a wrapper that is `pcall`-guarded and has a fallback when the internal is missing: no data, `nil`, `false`, our own formatter, or a one-line reason for the player. `tests/integration_rule.lua` scans `Source/` for the rule and stubs each internal away.
-- One purchase per hardware event: no auto-buy, no unattended scan.
+- Protected actions (auction buy, post and cancel) run only from the player's press, as WoW requires.
 - Store the AH cut and deposit from game data, never hardcoded percentages.
 - Looks like Classic WoW and Auctionator: Blizzard frame outside, the addon's own skin inside. The supported skins are Stone, Classic and Terminal, plus EllesmereUI while EllesmereUI is loaded, switched live; the standalone window follows the one the player picks.
 - Helpers that attach to a default Blizzard window (the AH helper panel, and any like it) always use the Classic skin. Other helpers either keep a fixed skin or follow the selected one.

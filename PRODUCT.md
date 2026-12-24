@@ -21,7 +21,7 @@ Track. Flip. Profit. Ledger mode tracks every auction house sale, purchase, expi
 
 ## Positioning
 
-An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and never scans. Profit comes from the game's actual cut and deposits. It works fully offline in the client, with no companion app, server prices or public database. Everything comes from the player's own history. What sets it apart is the loop: other flipping addons price deals from outside data alone, this one also learns from the player's own results, so each flip makes the next one better.
+An Auctionator plugin, not a replacement AH: it takes Auctionator's prices. Profit comes from the game's actual cut and deposits. It works fully offline in the client, with no companion app, server prices or public database. What sets it apart is the loop: other flipping addons price deals from outside data alone, this one also learns from the player's own results, so each flip makes the next one better.
 
 ## Operating Context
 
@@ -34,7 +34,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 
 - Interface 16001 (WoW: Forever). Auctionator is required and is the only price source. Never copy Auctionator code.
 - Auctionator is reached only from `Source/Integration/`: no other file names its global (`Auctionator`, `AuctionatorTabs_Selling`, ...) or its saved variables (`AUCTIONATOR_POSTING_HISTORY`), `Auctionator.API.v1` included. Prefer `Auctionator.API.v1`. An internal (its price database, event bus, tooltip hook, formatters, Selling tab, posting history) is allowed only there, behind a wrapper that is `pcall`-guarded and has a fallback when the internal is missing: no data, `nil`, `false`, our own formatter, or a one-line reason for the player. `tests/integration_rule.lua` scans `Source/` for the rule and stubs each internal away.
-- One purchase per hardware event: no auto-buy, no unattended scan. No posting, cancel, mail or vendor automation.
+- One purchase per hardware event: no auto-buy, no unattended scan.
 - Store the AH cut and deposit from game data, never hardcoded percentages.
 - Looks like Classic WoW and Auctionator: Blizzard frame outside, the addon's own skin inside. The supported skins are Stone, Classic and Terminal, plus EllesmereUI while EllesmereUI is loaded, switched live; the standalone window follows the one the player picks.
 - Helpers that attach to a default Blizzard window (the AH helper panel, and any like it) always use the Classic skin. Other helpers either keep a fixed skin or follow the selected one.

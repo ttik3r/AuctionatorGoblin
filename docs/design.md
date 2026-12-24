@@ -3,7 +3,7 @@
 Auctionator plugin for WoW: Forever (Interface 16001), built around Track. Flip. Profit. ([PRODUCT.md](../PRODUCT.md)): Ledger mode tracks what you actually earn on the AH (1), Goblinomics finds the flips (3, 4), and the profit after every fee (2, 4) feeds the next flip. Background in `research.md`.
 
 ## Rules
-- Auctionator is a required dependency and the only price source. We never issue AH scans (`ReplicateItems` or search loops); we only read data Auctionator's scans or the user's searches already loaded (see Passive scan tap).
+- Auctionator is a required dependency and the only price source.
 - Auctionator is reached only from `Source/Integration/` (AHL-178); no other file names its global or saved variables, `Auctionator.API.v1` included. Prefer `Auctionator.API.v1`; an internal (`Database`, `Constants`, `Config`, `EventBus` and the scan events, `Utilities.CreatePaddedMoneyString`, `Tooltip.AddAuctionTip`, the Selling tab and bag cache, `AUCTIONATOR_POSTING_HISTORY`) is allowed only there, `pcall`-guarded, with a fallback when it is missing (`History.PaddedMoney`, `HookAuctionTip`, `PostingHistory`, `RegisterForScanComplete`, `SellItem` ...). `tests/integration_rule.lua` enforces it. SkillUp Forever (FAL-497) is the same: `SkillUpForever` is named only in `Integration/SkillUp.lua`, and AuctionMaster (FAL-326) only in `Integration/AuctionMaster.lua`.
 - Never copy Auctionator code (All Rights Reserved). Journalator, Collectionator, PointBlankSniper and LibAHTab are MIT and fine to learn from.
 - UI looks like Classic WoW and Auctionator: Blizzard frame templates, Auctionator-style result lists.

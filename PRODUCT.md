@@ -12,16 +12,16 @@ The shipped surface is the WoW: Forever game client (Lua frames, Interface 16001
 
 WoW: Forever players who use Auctionator. The addon is released publicly.
 
-- **Ledger mode** (default): casual to regular AH sellers who want to know what they really earned after the AH cut, deposits, cancels and expiries, at the AH or away from it.
-- **Goblinomics mode**: goldmakers who want a ranked plan of next actions (relist, snipe, craft, disenchant, vendor) within their gold, bag slots and minutes.
+- **Track, Ledger mode** (default): casual to regular AH sellers who want to know what they really earned after the AH cut, deposits, cancels and expiries, at the AH or away from it.
+- **Flip, Goblinomics mode**: goldmakers who want a ranked plan of next actions (relist, snipe, craft, disenchant, vendor) within their gold, bag slots and minutes.
 
 ## Product Purpose
 
-Track what a player actually earns on the auction house, then use that history to find deals and suggest what to sell. Success: the numbers match the gold the player really made, and the next profitable action is obvious.
+Track. Flip. Profit. Ledger mode tracks every auction house sale, purchase, expiry, cancel and fee, read from the AH's own mail. Goblinomics flips: it finds what to buy, craft, disenchant, vendor or relist, ranked by profit after the cut. Profit is where the two meet: the real result of each trade after every fee, fed back into the next flip (Trust learns from the deals the player bought, Stop posting from real losses, relist only when it pays). Success: the numbers match the gold the player really made, and the next profitable action is obvious.
 
 ## Positioning
 
-An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and never scans. Profit comes from the game's actual cut and deposits. It works fully offline in the client, with no companion app, server prices or public database. Everything comes from the player's own history.
+An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and never scans. Profit comes from the game's actual cut and deposits. It works fully offline in the client, with no companion app, server prices or public database. Everything comes from the player's own history. What sets it apart is the loop: other flipping addons price deals from outside data alone, this one also learns from the player's own results, so each flip makes the next one better.
 
 ## Operating Context
 
@@ -47,6 +47,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 - Name: Forever Auctionator Ledger. Mode name: Goblinomics.
 - Assets: `ForeverAuctionatorLedger/Media/Goblinomics.tga` (goblin in a jewelled top hat; the logo and the Goblinomics switch, always in colour, its ring lit when the mode is on), `Media/Cog.tga`.
 - Voice: plain, short, factual player-facing text.
+- Tagline: Track. Flip. Profit. Track is Ledger mode, Flip is Goblinomics, Profit is the result that links them; text that names the three keeps this order.
 
 ## Evidence on Hand
 
@@ -60,6 +61,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 3. Offline and self-contained: nothing leaves the client.
 4. The player stays in control: suggestions and one-press actions, no automation of protected actions.
 5. Two workspaces, one truth: Ledger for accounting, Goblinomics for trading, over the same data.
+6. Every feature serves Track, Flip or Profit.
 
 ## Accessibility & Inclusion
 

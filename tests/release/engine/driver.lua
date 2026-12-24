@@ -206,7 +206,7 @@ function Driver.new(ctx)
     if not list then return end
     for _ = 1, 60 do
       local _, y = f:GetCenter()
-      if not y or (y > list:GetBottom() + 12 and y < list:GetTop() - 12) then break end
+      if not y or (y >= list:GetBottom() + 12 and y <= list:GetTop() - 12) then break end
       local range = list:GetVerticalScrollRange() or 0
       local at = list:GetVerticalScroll() or 0
       local to = math.max(0, math.min(range, at + (y < list:GetBottom() + 12 and 40 or -40)))

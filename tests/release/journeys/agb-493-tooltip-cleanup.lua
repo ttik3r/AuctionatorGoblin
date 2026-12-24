@@ -118,7 +118,7 @@ return {
       P.expect(not find(P, "Hold Shift for more"), "no hint once nothing is hidden by Shift", P.tooltip())
       for _, label in ipairs({ "Market value", "AH lowest", "Volatility", "Listed", "Sell chance" }) do
         local _, ln = find(P, label)
-        P.expect(ln and ln.text:find("^|cff9d9d9d") and ln.right and ln.right ~= "", label .. " is a grey label with its value on the right", ln and ln.text)
+        P.expect(ln and ln.text:find("^  |cff9d9d9d") and ln.right and ln.right ~= "", label .. " is a grey label with its value on the right", ln and ln.text)
       end
 
       P.step("no scan today: the Trend reads yesterday against the day before and says how old it is, and the units row is listings")

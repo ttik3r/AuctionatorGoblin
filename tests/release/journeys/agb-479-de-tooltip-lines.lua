@@ -38,7 +38,7 @@ end
 
 local function plainLeft(P, ln) return P.Ids.plain(ln.text or "") end
 
--- The tooltip's lines below the "AGB" title.
+-- The tooltip's lines below the "AGB" title. Each sits two spaces in, under its topic's header (AGB-682).
 local function ledgerLines()
   local out, on = {}, false
   for _, ln in ipairs(GameTooltip._lines or {}) do
@@ -77,7 +77,7 @@ return {
       if P.expect(ln, "a " .. label .. " row shows", P.tooltip()) then
         P.expect(ln.right and P.Ids.plain(ln.right) ~= "", label .. " has its amount on the right", tostring(ln.right))
         P.expect(not (ln.text:find("MoneyFrame", 1, true) or ln.text:find("%d%%") or ln.text:find("/day", 1, true)), label .. "'s left side carries no amount", ln.text)
-        P.expect(ln.text:find("^|cff9d9d9d"), label .. "'s label is grey", ln.text)
+        P.expect(ln.text:find("^  |cff9d9d9d"), label .. "'s label is grey, under its topic's header", ln.text)
       end
     end
 
@@ -89,7 +89,7 @@ return {
       if plainLeft(P, l):find("^Disenchant %(") then
         header = l
         for j = i + 1, #lines do
-          if lines[j].text:find("^    |T%d+:0|t ") then mats[#mats + 1] = lines[j] else break end
+          if lines[j].text:find("^      |T%d+:0|t ") then mats[#mats + 1] = lines[j] else break end
         end
         break
       end

@@ -608,15 +608,15 @@ X.Estimate = estimate
 
 local RECORD_KEYS = { "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "soldNotices",
   "seenMail", "seenMailOld", "importedKeys", "imports", "pendingPurchase" }
-local PART_KEYS = { candles = true, candlesBW = true, archive = true, scanDiff = true, scanRows = true }
+local PART_KEYS = { candles = true, candlesBW = true, archive = true, scanDiff = true, scanAll = true, scanRows = true }
 for _, k in ipairs(RECORD_KEYS) do PART_KEYS[k] = true end
 
--- Estimated bytes per part: { records, candles, candlesBW, scans (the sell speed's scan rings), archive, backups,
+-- Estimated bytes per part: { records, candles, candlesBW, scans (the sell speed's rings and tallies), archive, backups,
 -- rest, total }.
 function X.Size(db, bak)
   db = db or {}
   local s = { records = 0, candles = estimate(db.candles, 1), candlesBW = estimate(db.candlesBW, 1),
-    scans = estimate(db.scanDiff, 1) + estimate(db.scanRows, 1),
+    scans = estimate(db.scanDiff, 1) + estimate(db.scanAll, 1) + estimate(db.scanRows, 1),
     archive = estimate(db.archive, 1), backups = estimate(bak or {}, 1), rest = 0 }
   for _, k in ipairs(RECORD_KEYS) do if db[k] ~= nil then s.records = s.records + estimate(db[k], 1) end end
   for k, v in pairs(db) do if not PART_KEYS[k] then s.rest = s.rest + estimate(v, 1) + #tostring(k) + 8 end end

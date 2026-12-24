@@ -124,6 +124,7 @@ Source/Ledger/Trainers.lua
 Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
 Source/Recorder/ScanDiff.lua
+Source/Recorder/PriceLevels.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
 Source/Recorder/Merchant.lua

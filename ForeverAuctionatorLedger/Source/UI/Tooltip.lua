@@ -43,7 +43,7 @@ T.LINES = {
   { key = "rate", group = "market", label = L["Sell chance (24h)"],
     help = L["The sell chance: the odds that a posting sells within a day at today's price, from your history and the supply."], def = "off" },
   { key = "rateSpeed", group = "market", label = L["Sell speed from Auctionator's scans"],
-    help = L["How fast it sells, read from the auction scans Auctionator saved."], def = "off" },
+    help = L["How fast it sells and how many a day, from Auctionator's scans, and any price wall from your last search."], def = "off" },
   { key = "rateStop", group = "market", label = L["Stop posting warning (30d)"],
     help = L["A warning when most of your postings of it failed in the last 30 days."], def = "shift" },
   { key = "market", group = "market", label = L["Market value"],
@@ -445,11 +445,16 @@ function builders.rate(S)
     right = string.format("%d%% ", U.Round(c.chance * 100)) .. lbl("(" .. L["%sh"]:format(c.horizon) .. ")") }
 end
 
--- The sell speed from Auctionator's scans (ScanDiff), when the item has any stored.
+-- The sell speed from Auctionator's scans (ScanDiff), when the item has any stored, and the price wall of the last
+-- search for it (PriceLevels).
 function builders.rateSpeed(S)
-  local c = S.exposure
+  local c, w = S.exposure, S.wall
   if not (c and c.speed) then return nil end
-  return row(L["Speed"], A.ScanDiff.Text(c.speed))
+  local rows = { row(L["Speed"], A.ScanDiff.Text(c.speed)) }
+  if w then
+    rows[2] = row(L["Price wall"], L["%s at %s, %.1f days of sales (%s)"]:format(num(w.qty), money(w.unit), w.days, U.Ago(time() - w.t)))
+  end
+  return rows
 end
 
 -- The stop-posting flag of the last 30 days (Results.StopOf).
@@ -1258,6 +1263,7 @@ function T.Gather(item, dbKey, cfg, now)
   if lines.vendorPrice ~= "off" and item.itemID and cfg.hideSellPrice and A.History then -- the client's line says it otherwise
     extra.vendorPrice = A.History.VendorPrice(item.itemID, item.link)
   end
+  if lines.rateSpeed ~= "off" and item.itemID then extra.wall = A.PriceLevels.Wall(item.itemID, nil, now) end
   if lines.craftCost ~= "off" and item.itemID and A.Modules.On("crafts") then
     extra.craft = T.CraftFor(A.DB.Get(), item.itemID)
   end

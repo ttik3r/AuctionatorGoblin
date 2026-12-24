@@ -227,7 +227,7 @@ return function(A, eq, fresh, NOW)
   eq(sp.listed, L0, "the item's own speed entry is left alone")
   local function scanChance(listed)
     local w = math.min(1, sp.pairs / SD.HIGH_PAIRS)
-    return math.min(SC.SCAN_CAP, DM.Sold(w * DM.MARKET_SHARE * sp.prior * math.max(listed, 1), 1, 1, listed))
+    return math.min(SC.SCAN_CAP, DM.Sold(w * sp.prior * math.max(listed, 1), 1, 1, listed))
   end
   near(owl.chance, scanChance(L0 * 0.75), "the Owl's chance: the ring scaled to its share"); near(bear.chance, scanChance(L0 * 0.25), "the Bear's")
   eq(owl.chance ~= bear.chance, true, "unequal listings: unequal chances")

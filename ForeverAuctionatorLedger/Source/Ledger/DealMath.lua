@@ -26,8 +26,9 @@
 --       today's dip (the dip is yours: q.safe), else min(q.safe, today's current price) less UNDERCUT. A dip that is no
 --       longer new (q.held) or not known to be new (q.gap > 0: the price may have fallen on a day without a scan and
 --       held since) is no dip: the unit resells under today's price like any other
---   Demand(q, ownPerDay, mult) -> units a day the market takes (max of MARKET_SHARE x the market's drops and your own
---       pace, x mult for an event; your own pace counts sales and is not discounted), nil when neither is known
+--   Demand(q, ownPerDay, mult) -> units a day the market takes (max of the market's sales and your own pace, x mult for
+--       an event), nil when neither is known. The market's sales are q.sales, read from Auctionator's scans
+--       (ScanDiff), or MARKET_SHARE x the market's drops between days when the scans don't have enough
 --   DaysOfSupply(listed, demand) -> days the units listed last at that demand (math.huge without demand)
 --   BuyDays(qty, perDay) -> days of the market's sales that qty units are (qty / perDay), nil without a quantity or a pace
 --   BuyWarn(qty, perDay) -> the days, rounded, when they come to more than BUY_DAYS_WARN (the buy panels warn then; the
@@ -196,6 +197,9 @@ function DM.Quality(key, now, ah)
     local hist = H and H.History(key, M.DayOf(now, day0) - DM.WINDOW + 1) or {}
     q = DM.QualityOf(hist, (db.candles or {})[key], M.CurrentPrice(key), DM.KeyAge(key, now), now, day0)
   end
+  local itemID = q and key:match("^%d+$") -- the scans add up an item's versions: a version keeps its own drops
+  local speed = itemID and A.ScanDiff.Get(tonumber(itemID), { db = db, ah = bw and "blackwater" or "faction", now = now })
+  if speed then q.sales = speed.sales end
   cache[ck] = { t = now, q = q }
   return q
 end
@@ -208,7 +212,7 @@ function DM.SellPrice(q, buying)
 end
 
 function DM.Demand(q, ownPerDay, mult)
-  local m = (q and q.demand or 0) * DM.MARKET_SHARE
+  local m = q and (q.sales or (q.demand or 0) * DM.MARKET_SHARE) or 0
   local own = type(ownPerDay) == "number" and ownPerDay or 0
   local d = math.max(m, own)
   if d <= 0 then return nil end

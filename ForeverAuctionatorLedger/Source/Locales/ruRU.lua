@@ -991,6 +991,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["Slow"] = "Медленно"
   L["%s (inferred, %s)"] = "%s (косвенно, %s)"
   L["%s (inferred, %s confidence)"] = "%s (предположение, уверенность: %s)"
+  L["%s, ~%s a day"] = "%s, ~%s в день"
   -- UI/AHPanel.lua
   L["Sold"] = "Продано"
   L["Bought"] = "Куплено"
@@ -1673,6 +1674,8 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["%.0f%% in %dh"] = "%.0f%% за %d ч"
   L["Stop posting"] = "Не выставлять"
   L["Speed"] = "Скорость"
+  L["Price wall"] = "Ценовая стена"
+  L["%s at %s, %.1f days of sales (%s)"] = "%s по %s, продаж на %.1f дн. (%s)"
   -- UI/MarketResults.lua
   L["24h"] = "24 ч"
   L["Sales minus the AH cut and deposits lost"] = "Продажи минус комиссия АН и потерянные залоги"
@@ -2738,7 +2741,7 @@ FAL.AddLocale({ "ruRU" }, function(L)
   L["For a bag: its price per slot, and the cheapest bag to compare it with."] = "Для сумки: цена за ячейку и самая дешёвая сумка для сравнения."
   L["For a crate or writ: the cheapest way to fill it and what each Favor or rep point costs."] = "Для ящика или заказа: самый дешёвый способ наполнить и цена каждого очка Favor или репутации."
   L["How far the price swings over the period. A high figure means a risky price."] = "Насколько цена колеблется за период. Высокое значение значит рискованную цену."
-  L["How fast it sells, read from the auction scans Auctionator saved."] = "Как быстро продаётся, по сканам аукциона, сохранённым Auctionator."
+  L["How fast it sells and how many a day, from Auctionator's scans, and any price wall from your last search."] = "Как быстро и сколько в день продаётся, по сканам Auctionator, и ценовая стена из вашего последнего поиска."
   L["How many units of your postings sold, out of those that sold, expired or were cancelled."] = "Сколько единиц ваших лотов продано из проданных, истёкших и отменённых."
   L["How many units are listed on the AH a day, typically. This is stock for sale, not how many sell."] = "Сколько штук обычно выставлено на аукционе за день. Это товар в продаже, а не число продаж."
   L["How many your characters hold in all, and which ones."] = "Сколько всего у ваших персонажей и у каких именно."

@@ -991,6 +991,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["Slow"] = "Lento"
   L["%s (inferred, %s)"] = "%s (inferido, %s)"
   L["%s (inferred, %s confidence)"] = "%s (inferido, confianza %s)"
+  L["%s, ~%s a day"] = "%s, ~%s al día"
   -- UI/AHPanel.lua
   L["Sold"] = "Vend."
   L["Bought"] = "Comprado"
@@ -1673,6 +1674,8 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["%.0f%% in %dh"] = "%.0f%% en %dh"
   L["Stop posting"] = "Dejar de publicar"
   L["Speed"] = "Velocidad"
+  L["Price wall"] = "Muro de precio"
+  L["%s at %s, %.1f days of sales (%s)"] = "%s a %s, %.1f días de ventas (%s)"
   -- UI/MarketResults.lua
   L["24h"] = "24h"
   L["Sales minus the AH cut and deposits lost"] = "Ventas menos la comisión de la CS y los depósitos perdidos"
@@ -2738,7 +2741,7 @@ FAL.AddLocale({ "esES", "esMX" }, function(L)
   L["For a bag: its price per slot, and the cheapest bag to compare it with."] = "Para una bolsa: su precio por hueco y la bolsa más barata con la que compararla."
   L["For a crate or writ: the cheapest way to fill it and what each Favor or rep point costs."] = "Para una caja o encargo: la forma más barata de llenarlo y lo que cuesta cada punto de Favor o reputación."
   L["How far the price swings over the period. A high figure means a risky price."] = "Cuánto oscila el precio en el periodo. Una cifra alta indica un precio arriesgado."
-  L["How fast it sells, read from the auction scans Auctionator saved."] = "Qué tan rápido se vende, según los escaneos de subasta que guardó Auctionator."
+  L["How fast it sells and how many a day, from Auctionator's scans, and any price wall from your last search."] = "Qué tan rápido se vende y cuántos al día, según los escaneos de Auctionator, y el muro de precio de tu última búsqueda."
   L["How many units of your postings sold, out of those that sold, expired or were cancelled."] = "Cuántas unidades de tus publicaciones se vendieron, de las que se vendieron, caducaron o se cancelaron."
   L["How many units are listed on the AH a day, typically. This is stock for sale, not how many sell."] = "Cuántas unidades suele haber publicadas en la casa de subastas al día. Es lo que está a la venta, no lo que se vende."
   L["How many your characters hold in all, and which ones."] = "Cuántos tienen en total tus personajes, y cuáles."

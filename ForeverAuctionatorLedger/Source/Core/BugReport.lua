@@ -336,10 +336,14 @@ FACTS.scanspeed = function(f, db, s, now)
   f("passes", st.passes)
   f("last pass", st.lastT and ago(st.lastT, now) or "never")
   f("running", onoff(st.running))
-  local items = 0
-  for _, h in pairs(type(db.scanDiff) == "table" and db.scanDiff or {}) do items = items + count(h) end
-  f("houses", count(db.scanDiff))
-  f("items", items)
+  local function items(t)
+    local n = 0
+    for _, h in pairs(type(t) == "table" and t or {}) do n = n + count(h) end
+    return n
+  end
+  f("houses", count(db.scanAll))
+  f("items", items(db.scanAll))
+  f("tracked items", items(db.scanDiff))
 end
 FACTS.awayreport = function(f, db, s, now)
   module(f, "awayreport")

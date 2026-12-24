@@ -991,6 +991,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["Slow"] = "慢"
   L["%s (inferred, %s)"] = "%s（推估，%s）"
   L["%s (inferred, %s confidence)"] = "%s（推估，%s 可信度）"
+  L["%s, ~%s a day"] = "%s，每天約 %s"
   -- UI/AHPanel.lua
   L["Sold"] = "售出"
   L["Bought"] = "已購買"
@@ -1673,6 +1674,8 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["%.0f%% in %dh"] = "%.0f%% 在 %d 小時內"
   L["Stop posting"] = "停止上架"
   L["Speed"] = "速度"
+  L["Price wall"] = "價格牆"
+  L["%s at %s, %.1f days of sales (%s)"] = "%s 件，單價 %s，相當於 %.1f 天的銷量（%s）"
   -- UI/MarketResults.lua
   L["24h"] = "24小時"
   L["Sales minus the AH cut and deposits lost"] = "銷售額減去拍賣行抽成和損失的押金"
@@ -2738,7 +2741,7 @@ FAL.AddLocale({ "zhTW" }, function(L)
   L["For a bag: its price per slot, and the cheapest bag to compare it with."] = "包包：每格價格，以及可供比較的最便宜的包包。"
   L["For a crate or writ: the cheapest way to fill it and what each Favor or rep point costs."] = "箱子或令狀：最便宜的填充方式，以及每點恩惠或聲望的成本。"
   L["How far the price swings over the period. A high figure means a risky price."] = "該時段內價格的波動幅度。數值高表示價格風險大。"
-  L["How fast it sells, read from the auction scans Auctionator saved."] = "根據 Auctionator 儲存的拍賣掃描得出的售出速度。"
+  L["How fast it sells and how many a day, from Auctionator's scans, and any price wall from your last search."] = "根據 Auctionator 的掃描得出的售出速度和每天售出數量，以及你上次搜尋時的價格牆。"
   L["How many units of your postings sold, out of those that sold, expired or were cancelled."] = "你的上架中售出的數量，相對於售出、過期和取消的總數。"
   L["How many units are listed on the AH a day, typically. This is stock for sale, not how many sell."] = "拍賣場每天通常掛出的數量。這是在售庫存，不是售出數量。"
   L["How many your characters hold in all, and which ones."] = "你的角色一共持有多少，以及分別是哪些角色。"

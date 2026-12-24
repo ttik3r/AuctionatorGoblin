@@ -83,8 +83,9 @@ local function assessor(now, quality, memo)
       local key = tostring(id)
       local ctx = T.Build((db.candles or {})[key], H and H.History(key, from) or {}, now, day0)
       local q = quality(id)
-      ctx.perDay = q and q.demand -- the market's sales: a busy item is not pushed, and a flood counts days of them
-      info = { days = ctx.days, sigma = q and q.sigma, demand = q and q.demand, age = q and q.age, change = ctx.change,
+      local sold = q and (q.sales or q.demand)
+      ctx.perDay = sold -- the market's sales: a busy item is not pushed, and a flood counts days of them
+      info = { days = ctx.days, sigma = q and q.sigma, demand = sold, age = q and q.age, change = ctx.change,
         checks = T.Valuation(ctx, true), ctx = ctx } -- statuses now; the words when a tooltip asks (Farming.Why)
       memo[id] = info
     end
@@ -948,7 +949,7 @@ function UI.CreateFarmingPage(parent, ctx)
       end
       local W = F.WhatToGather(D.G, sc, {
         price = function(id) return Mk.HeldValue(tostring(id), now, A.DB.Get()) end,
-        demand = function(id) local q = quality(id); return q and q.demand or nil end,
+        demand = function(id) local q = quality(id); return q and (q.sales or q.demand) or nil end,
         assess = assessor(now, quality, assessReads(self, now)) })
       local rows = {}
       for _, r in ipairs(W.here) do r.here = true; rows[#rows + 1] = itemRow(r.itemID, r) end
@@ -1241,7 +1242,7 @@ function UI.CreateFarmingPage(parent, ctx)
       afterCut = M.AfterCut,
       assess = assessor(now, quality, reads),
       price = function(id) local q = quality(id); return q and q.current end,
-      demand = function(id) local q = quality(id); return q and q.demand end,
+      demand = function(id) local q = quality(id); return q and (q.sales or q.demand) end,
       normal = function(id) return M.ValueOf(tostring(id), now, db).value end,
       change = function(id)
         local ch = M.Change24h(H.History(tostring(id), today - 3))

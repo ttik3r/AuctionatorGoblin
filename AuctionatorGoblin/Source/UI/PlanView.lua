@@ -396,13 +396,15 @@ function UI.CreatePlanView(parent, ctx, opts)
     end
   end
 
-  -- The banner text (view.bannerFull) in the room left of the button; a text too long drops to view.bannerShort.
+  -- The banner text in the room left of the button: the first of view.bannerTexts that fits (the last ones name fewer
+  -- reasons, so a long list of them never leaves the banner empty).
   local function fitBanner()
     local room = (banner:GetWidth() or 0) - bannerBtn:GetWidth() - PAD * 2 - 10
-    for _, t in ipairs({ view.bannerFull or "", view.bannerShort or "", "" }) do
+    for _, t in ipairs(view.bannerTexts or {}) do
       bannerText:SetText(t)
       if bannerText:GetUnboundedStringWidth() <= room then return end
     end
+    bannerText:SetText("")
   end
 
   local function layout()
@@ -561,11 +563,14 @@ function UI.CreatePlanView(parent, ctx, opts)
       { res.noData, A.L["%d with prices too thin or unsteady"] } }) do
       if (t[1] or 0) > 0 then reasons[#reasons + 1] = t[2]:format(t[1], t[3]) end
     end
-    local unused = idle and A.L["%s unused: "]:format(money(idle))
-      .. (#reasons > 0 and table.concat(reasons, " · ") or A.L["no other deal found"]) or nil
+    local function unusedText(n) -- the unused gold with the first n reasons
+      return A.L["%s unused: "]:format(money(idle)) .. (n > 0 and table.concat(reasons, " · ", 1, n) or A.L["no other deal found"])
+    end
+    local unused = idle and unusedText(#reasons) or nil
     local scanHint = A.L["Scan the AH in Sniper for live listings"]
     view.bannerFull = unused and (noScan and (unused .. " · " .. scanHint) or unused) or A.L["Scan the AH in Sniper to find buys"]
-    view.bannerShort = unused or scanHint
+    view.bannerTexts = { view.bannerFull, unused or scanHint }
+    if idle then for n = #reasons - 1, 1, -1 do view.bannerTexts[#view.bannerTexts + 1] = unusedText(n) end end
     banner:SetShown(any and (idle or noScan) and true or false)
     local rawMin = tonumber(s.planMinProfit)
     minBox.shown = rawMin and rawMin >= 0 and U.PlainMoney(rawMin) or ""
@@ -648,8 +653,9 @@ function UI.CreatePlanView(parent, ctx, opts)
       local hid = res.hidden > 0 and A.L["%d hidden by filters"]:format(res.hidden) or nil
       local small = res.small > 0 and A.L["%d under Min profit %s"]:format(res.small, money(minP)) or nil
       local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady"]:format(res.noData) or nil
-      local scaled = amount and amount < P.BANKROLL and A.L["Scaled to %s: trade cost %s, min cost %s, default Min profit %s"]:format(
-        money(amount or 0), money(lim.trade), money(lim.minCost), money(lim.minProfit)) or nil
+      -- the limits scale to the amount before the gold sales free (P.Finish)
+      local scaled = res.amount and res.amount < P.BANKROLL and A.L["Scaled to %s: trade cost %s, min cost %s, default Min profit %s"]:format(
+        money(res.amount), money(lim.trade), money(lim.minCost), money(lim.minProfit)) or nil
       local parts = {}
       for _, t in ipairs({ hid or false, small or false, noData or false, scaled or false, why }) do if t then parts[#parts + 1] = t end end
       view.noteFull, view.noteShort = table.concat(parts, " · "), hid or small or noData or scaled

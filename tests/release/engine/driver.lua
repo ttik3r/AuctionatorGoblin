@@ -173,6 +173,28 @@ function Driver.new(ctx)
     if not c then P.emit("missing-control", "fail", "wheel " .. describe(target), "nothing to scroll: " .. describe(target)); return end
     act("wheel " .. tostring(delta) .. " on " .. describe(target), true, PG.wheel, c.x, PG.SH - c.y, delta)
   end
+  -- A window list (Lists.lua) draws only the rows its area holds. Turns the wheel from the top of the list to its end
+  -- and calls visit(row) once for each row as it comes whole into view (row.data is the row's data); visit returning
+  -- true stops there, with that row on screen. Returns that row, or nil.
+  function P.listRow(list, visit)
+    local sb, seen = list.scrollBox, {}
+    local function wheel(delta) -- false once the list goes no further
+      local at = sb:GetScrollPercentage()
+      P.wheel(list.frame, delta)
+      return sb:GetScrollPercentage() ~= at
+    end
+    while sb:GetScrollPercentage() > 0 and wheel(5) do end
+    repeat
+      local found
+      sb:ForEachFrame(function(row)
+        if not found and row.data and not seen[row.data] and row:GetTop() <= sb:GetTop() + 0.5 and row:GetBottom() >= sb:GetBottom() - 0.5 then
+          seen[row.data] = true
+          if visit(row) then found = row end
+        end
+      end)
+      if found then return found end
+    until not wheel(-1)
+  end
 
   -- Drags a frame by (dx, dy) screen pixels with the left button, in steps (a window move, a resize grip, a slider).
   function P.drag(target, dx, dy)

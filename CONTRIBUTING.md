@@ -111,8 +111,8 @@ only: `agb-contributing` and `agb-triage` need a clone, where [AGENTS.md](AGENTS
 The maintainer reads the whole diff before running any of it, the tests included. That read looks for:
 
 - Code that moves the player's gold or items: auction buying (`PlaceBid`, `ConfirmCommoditiesPurchase`),
-  posting, cancelling, mail (`SendMail`, `SetSendMailMoney`, COD), trade, or vendor sales. The Sniper's
-  two-press Buy and Confirm is the only purchase path; a new one is refused.
+  posting, cancelling, mail (`SendMail`, `SetSendMailMoney`, COD), trade, or vendor sales. A protected
+  action runs only from the player's press, as WoW requires.
 - Code that runs text as code (`loadstring`, `RunScript`, `pcall(loadstring(...))`), or reads chat,
   mail or saved strings into it.
 - Chat or addon messages sent without the player's action (`SendChatMessage`, `C_ChatInfo`), beyond the

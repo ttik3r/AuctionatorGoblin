@@ -98,7 +98,7 @@ Good to know:
 - **Updating:** the CurseForge app updates Auctionator Goblin with your other addons. By hand: delete the old
   `AuctionatorGoblin` folder while the game is closed, then unzip the new release the same way. Either way
   your data is kept: it lives in the SavedVariables, not in the addon folder.
-- **Coming from Forever Auctionator Ledger:** your records, settings and key bindings move over at the first login. By hand: delete the old `ForeverAuctionatorLedger` folder before you unzip, and keep the small one from the zip: it only hands your saves over, and a later release removes it. <!-- rename-agb: keep -->
+- **Coming from Forever Auctionator Ledger:** your records, settings and key bindings move over at the first login. By hand: delete the old `ForeverAuctionatorLedger` folder before you unzip, and keep the small one from the zip: it only hands your saves over, and version 1.0.0 removes it. <!-- rename-agb: keep -->
 
 ## Two modes
 

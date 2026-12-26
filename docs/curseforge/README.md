@@ -37,7 +37,7 @@ Gold-making plugin for Auctionator: it records what you sell, buy and post, and 
 
 ## Project settings
 
-- **Name:** Auctionator Goblin
+- **Name:** Auctionator Goblin | Flip Track Profit (the addon itself is Auctionator Goblin, AGB for short)
 - **Logo:** `logo-400.png`
 - **Summary:** the text above
 - **Main category:** Auction & Economy; **additional:** Tooltip
@@ -52,8 +52,8 @@ Gold-making plugin for Auctionator: it records what you sell, buy and post, and 
 ## Uploading a release
 
 - **File:** `dist/AuctionatorGoblin-v<version>-forever.zip` from `scripts/package.sh`
-  ([docs/RELEASING.md](../RELEASING.md)). Its one `AuctionatorGoblin/` folder sits at the top level, as
-  CurseForge and its app expect.
+  ([docs/RELEASING.md](../RELEASING.md)). Its two folders, `AuctionatorGoblin/` and the stub
+  `ForeverAuctionatorLedger/` that hands the old saves over, sit at the top level, as CurseForge and its app expect. <!-- rename-agb: keep -->
 - **Display name:** `Auctionator Goblin <version>`
 - **Release type:** Release. The CurseForge app lists a project only once it has a Release file and offers Beta
   files only to players who opt in; the 0.x version says it is early.
@@ -68,3 +68,4 @@ Moderation reviews the project with its first file, so the description's picture
 The description says what the addon does, so most releases need no change. When a release adds or removes a
 feature it names, edit description.html, merge it to `next`, then paste it into CurseForge's Source code view and
 check that each picture shows and the GIF moves.
+The "Formerly Forever Auctionator Ledger" line stays: players still search for the old name. <!-- rename-agb: keep -->

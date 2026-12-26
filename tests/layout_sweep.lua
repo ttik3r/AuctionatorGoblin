@@ -212,7 +212,7 @@ local function modePass(ctx, cell, pro, opts)
           SP.Compute = function()
             return { { itemID = 2589, key = "2589", current = 10000, safe = 130000, value = 150000, volume = 20, pct = 0.07,
               profit = A.Market.AfterCut(130000, nil, A.Sniper.Cut()) - 10000, days = 14, held = 0, score = 120000 } },
-              { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, notCheap = 0,
+              { seen = 1, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, settled = 0, unscanned = 0, notCheap = 0,
                 lowProfit = 0, held = 0, over = 0, picked = 1 }
           end
           page:Refresh()
@@ -260,6 +260,26 @@ local function modePass(ctx, cell, pro, opts)
             state("goldmaking crafts all recipes " .. longest)
           end
           page.learnOpen, settings.learnScope, settings.learnProf = openKept, scopeKept, profKept
+          page:Refresh()
+        end
+        if m[1] == "vendor" then
+          -- FAL-702: Vendor to AH with no merchant recorded, then one row with a long merchant name and zone
+          local settings, page, db, DMq = A.UI.Settings(), view.pages.goldmaking, A.DB.Get(), A.DealMath
+          local viewKept, itemsKept, qKept = settings.vendorView, db.merchantItems, DMq.Quality
+          settings.vendorView, db.merchantItems = "merchant", {}
+          page:Refresh()
+          state("goldmaking vendor to AH empty")
+          DMq.Quality = function(key, ...)
+            if tonumber(key) == 9501 then
+              return { ok = true, days = 14, price = 30000, safe = 30000, sigma = 0, current = 30001, age = 3, volume = 20, listed = 0, demand = 50 }
+            end
+            return qKept(key, ...)
+          end
+          db.merchantItems = { [A.MerchantItems.Faction()] = { [9501] = { [77601] = { n = "Made-up Merchant With A Long Name",
+            z = "Made-up Zone Of Some Length", c = 50000, q = 5, lim = 3, t = time() } } } }
+          page:Refresh()
+          state("goldmaking vendor to AH rows")
+          settings.vendorView, db.merchantItems, DMq.Quality = viewKept, itemsKept, qKept
           page:Refresh()
         end
       end
@@ -601,7 +621,7 @@ local function modePass(ctx, cell, pro, opts)
   state("what's new", { FALWhatsNew })
   FALWhatsNew:Hide()
 
-  -- Settings: every group on every tab (Essentials too; the cards are always open), the card with the Tooltip Editor,
+  -- Settings: every group on every tab (the cards are always open), the card with the Tooltip Editor,
   -- each group scrolled to the end, the Changed view with a change and with none, then the search
   A.UI.ToggleSettings(view)
   ctx.tick(1)

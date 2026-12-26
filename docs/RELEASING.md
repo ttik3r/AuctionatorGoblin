@@ -39,6 +39,8 @@ into that release's milestone.
 
 3. **Check and package**: `scripts/test.sh`, then `scripts/package.sh` (tests, toc file list, `luac5.1 -p`
    on every file) writes `dist/AuctionatorGoblin-v$V-forever.zip`. CI must be green on the branch.
+   When X or Y of the version changes (not for a fix release), check every gallery picture too: rebuild them, look at
+   each one, and add pictures for new features ([curseforge/README.md](curseforge/README.md), "Gallery").
 
 4. **Test in game**, from the zip, not the repo: unzip into `Interface/AddOns/` of the WoW: Forever client,
    `/reload`, and go through the release's changes (`scripts/changelog.sh show`), an AH visit (post,
@@ -121,7 +123,8 @@ into that release's milestone.
 
 8. **Announce**: close the issues the release fixed with a link to the release, and upload the release's zip
    (`gh release download v$V`) wherever the addon is listed (CurseForge: game version WoW: Forever, the
-   changelog as [release-notes.md](release-notes.md), "CurseForge", says). Close the milestone `$V` with the
+   changelog as [release-notes.md](release-notes.md), "CurseForge", says). Upload the gallery pictures that
+   changed. Close the milestone `$V` with the
    release's link in its description, and open the next version's milestone if it is not open yet:
 
    ```sh

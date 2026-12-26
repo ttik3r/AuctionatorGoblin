@@ -19,13 +19,18 @@ lists, tables, links, `code`, `blockquote`, `hr` and `img`. Moderation rules:
 ## Gallery
 
 Upload the JPGs on the Media tab in file-name order, each with its `title` and `line` from
-`tools/readme/gallery/shots.json`; mark `01-modes.jpg` as the featured image. Four are slides with a headline (the two
+`tools/readme/gallery/shots.json`; star each one (Feature Media). Four are slides with a headline (the two
 modes, the four skins, Plan and Crafts, the languages); the rest show one page each. The game art in them is Blizzard's,
 credited on each picture. Rebuild them with `tools/readme/gallery.sh` after a visible UI change: it captures in headless
 Chromium with sRGB forced, so the colours are the same on every monitor. Before the first run, `bun tools/readme/brand.ts`
 caches the brand fonts (without them the script stops) and `scripts/link-addons.sh` links Auctionator for the shopping
 list picture (without it, it is skipped). The AH panel picture is the panel cut out of an in-game screenshot, because the
 playground draws its borders, buttons and fonts as stand-ins: to change it, replace `ah-panel-ingame.png` with a new cutout.
+
+Every release that changes X or Y of `X.Y.Z` checks the whole gallery: rebuild all pictures, look at each one next to the
+live gallery, and add pictures for new features. Keep it to 20 pictures at most, CurseForge's own limit. To replace a
+picture on CurseForge, upload the new one, set its title, line and star, then delete the old one. The Media tab can show
+older titles for a minute after a save: reload before saving again.
 
 ## Summary
 

@@ -91,7 +91,8 @@ return {
       end
       if P.expect(saleRow, "the Runecloth sale is a visible row") then
         local tip = P.hover(saleRow) or ""
-        P.expect(tip:find("Buyer: Mirelle", 1, true) and tip:find("AH cut", 1, true), "the sale tooltip shows the buyer and cut")
+        P.expect(tip:find("Buyer  Mirelle", 1, true) and tip:find("AH cut  " .. P.Ids.plain(A.Util.CoinsShort(6000)), 1, true),
+          "the sale tooltip shows the buyer and cut", tip)
       end
       P.notSee("(estimated)", "Take gold recorded the invoice instead of an estimate")
       P.look("Auction House activity")

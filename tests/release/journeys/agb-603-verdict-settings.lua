@@ -250,7 +250,7 @@ return {
       local tipOn = P.hover(rowOn) or ""
       P.unhover()
       local plain = function(n) return P.Ids.plain(A.Util.CoinsShort(n)) end
-      P.expect(tipOn:find("x" .. on.count .. ": " .. plain(on.total), 1, true), "the hover gives the stack's total " .. plain(on.total), tipOn)
+      P.expect(tipOn:find("x" .. on.count .. "  " .. plain(on.total), 1, true), "the hover gives the stack's total " .. plain(on.total), tipOn)
       local totalOn = on.total
       P.step("My Bags: not every unit of a stack sells off: every unit counts at the AH price")
       openCard(P)
@@ -261,7 +261,7 @@ return {
       P.expect(off.total > totalOn, "the stack counts for more: " .. off.total .. " against " .. totalOn)
       local tipOff = P.hover(bagRow(P, LINEN)) or ""
       P.unhover()
-      P.expect(tipOff:find("x" .. off.count .. ": " .. plain(off.total), 1, true), "the hover gives the new total " .. plain(off.total), tipOff)
+      P.expect(tipOff:find("x" .. off.count .. "  " .. plain(off.total), 1, true), "the hover gives the new total " .. plain(off.total), tipOff)
       openCard(P)
       flip(P, "verdictStackChance")
       P.eq(sets().verdictStackChance, nil, "on again stores nothing")

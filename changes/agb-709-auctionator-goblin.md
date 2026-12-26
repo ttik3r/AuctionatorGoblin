@@ -15,5 +15,5 @@ section: changed
   - **Ledger mode or Goblinomics:** the default mode is now called Ledger
     mode.
   - The download also holds a small ForeverAuctionatorLedger folder that only
-    hands your saves over; a later release removes it.
+    hands your saves over; version 1.0.0 removes it.
   - Going back to an older version after this one finds no records.

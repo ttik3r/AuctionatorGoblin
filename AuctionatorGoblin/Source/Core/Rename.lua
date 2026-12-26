@@ -3,7 +3,7 @@
 -- so the new folder would start players empty. The stub folder ForeverAuctionatorLedger/ (a .toc and Bindings.xml, no
 -- code) still lists the old saved variables, so the client loads them; this file moves them to the new names. It is the
 -- only code that names the old saves and key binding commands, so scripts/rename-agb.sh leaves it alone. It goes, with
--- the stub folder and its hidden commands, one release later (docs/design.md, "Rename to AGB").
+-- the stub folder and its hidden commands, in 1.0.0 (docs/design.md, "Rename to AGB").
 local A = AGB
 local R = {}
 A.Rename = R

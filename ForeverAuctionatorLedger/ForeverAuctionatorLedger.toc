@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Auctionator Goblin (old saves)
-## Notes: Only carries your saved data and key bindings from Forever Auctionator Ledger over to Auctionator Goblin. It goes in a later release; delete this folder then.
+## Notes: Only carries your saved data and key bindings from Forever Auctionator Ledger over to Auctionator Goblin. Version 1.0.0 no longer needs it; delete this folder then.
 ## Author: ttik3r
 ## Group: Auctionator
 ## Category: Auctions

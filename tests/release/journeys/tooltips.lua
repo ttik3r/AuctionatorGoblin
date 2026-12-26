@@ -66,6 +66,17 @@ local function count(P, text)
   return n
 end
 
+-- The AGB headers on the tooltip in order, without the verdict at the right of the first: "AGB", then one per topic
+-- (AGB-682).
+local function heads(P)
+  local out = {}
+  for _, ln in ipairs(GameTooltip._lines or {}) do
+    local text = P.Ids.plain(ln.text or "")
+    if text:find("AGB", 1, true) then out[#out + 1] = text end
+  end
+  return table.concat(out, ", ")
+end
+
 local function unitValue(P, id)
   local v = P.A.Market.ValueOf(tostring(id))
   return v and v.value
@@ -86,7 +97,8 @@ local function blockIsThere(P, id, what, shift)
   local tip = P.tooltip() or ""
   local value = unitValue(P, id)
   P.expect(value, what .. ": the item has a market value to show")
-  P.eq(count(P, "AGB"), 1, what .. ": the AGB block is on the tooltip once")
+  P.eq(heads(P), shift and "AGB, AGB Market, AGB Trades, AGB Values" or "AGB, AGB Market",
+    what .. ": the AGB block is on the tooltip once, with each topic's header once")
   P.eq(count(P, "Market value"), 1, what .. ": the market value shows once")
   P.eq(count(P, "/day"), shift and 1 or 0, what .. (shift and ": the daily volume shows once" or ": the daily volume waits for Shift"))
   P.eq(count(P, "Sell chance"), 1, what .. ": the sell chance shows once")

@@ -1,4 +1,4 @@
--- The addon was Forever Auctionator Ledger (FAL, folder ForeverAuctionatorLedger, saves AHLEDGER_*) up to 0.1.8; it is
+-- The addon was Forever Auctionator Ledger (FAL, folder ForeverAuctionatorLedger, saves AHLEDGER_*) up to 0.1.7; it is
 -- Auctionator Goblin (AGB) from the rename release (AGB-709). The client keeps a save in WTF/.../SavedVariables/<AddonFolder>.lua,
 -- so the new folder would start players empty. The stub folder ForeverAuctionatorLedger/ (a .toc and Bindings.xml, no
 -- code) still lists the old saved variables, so the client loads them; this file moves them to the new names. It is the

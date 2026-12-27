@@ -7,7 +7,8 @@
 -- API
 --   Validate(form)   form { itemID, link, qty, min, max } -> the order, or nil, why. qty 1..MAX_QTY; max copper >= 1; min nil
 --                    or 0 (none), else at most max. owner (optional): who runs it when not the Mass buy tab (Ledger/Flip.lua). plain
---                    (optional): leaves out gear whose link has a price key of its own (a random suffix), judged by no item price
+--                    (optional): leaves out gear whose link has a price key of its own (a random suffix), judged by no item price.
+--                    limit (optional): fn() -> the most a unit may cost now; a quote over it is dropped, whoever confirms it
 --   Start(form)      the Start button: a new run of the order, then its first search (one press, one search). ok, why
 --   Press(owner)     Buy next (button, key, wheel): one step. Search (no listings, stale or used up), Sniper.Buy of the next
 --                    purchase, or Sniper.Confirm of the armed one. ok, why[, info]: why "ask" with info = Sniper.AskInfo
@@ -137,7 +138,7 @@ function MB.Validate(form)
   elseif not isMoney(min) then return nil, L["Min must be a price, or empty for none."]
   elseif min > form.max then return nil, L["Min is above Max."] end
   return { itemID = form.itemID, link = form.link, target = qty, min = min, max = form.max, owner = form.owner,
-    plain = form.plain }
+    plain = form.plain, limit = form.limit }
 end
 
 function MB.Next(r)
@@ -365,7 +366,7 @@ function MB.Press(owner)
   if A.Sniper.Pending() then return note(L["Finish or cancel the Sniper's purchase first."], true) end
   local n = MB.Next(r)
   local hit = { itemID = r.itemID, link = n.link or r.link, unitPrice = n.unit, qty = n.qty, threshold = r.max,
-    commodity = r.commodity, auctionID = n.auctionID, buyout = n.buyout, untagged = true }
+    commodity = r.commodity, auctionID = n.auctionID, buyout = n.buyout, untagged = true, limit = r.limit }
   local prevSent, prevReject = A.Sniper.LastSent(), A.Sniper.LastReject()
   local ok, why = A.Sniper.Buy(hit, n.qty)
   if not ok then return note(L["Not bought: %s"]:format(A.Sniper.ReasonText(why)), true) end

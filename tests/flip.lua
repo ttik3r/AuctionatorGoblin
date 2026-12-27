@@ -451,6 +451,37 @@ return function(A, eq, fresh, NOW)
       eq(count("startc:"), starts, at .. ": a press starts no purchase"); eq(count("confirmc:"), 0, at .. ": and pays nothing")
       eq(F.View(100).max, 2200, at .. ": the new max"); eq(F.View(100).plan.qty, 0, at .. ": nothing under it")
     end
+    -- the Sniper's own key, wheel and window confirm the run's quote too: not over the new max either, be it the default
+    -- share or My list's Buy at (AGB-712)
+    local function share(v) return function() AGB_DB.settings.sniperDefaultPct = v end end
+    local function mine(e) return function() Sn.Set(100, e) end end
+    for way, press in pairs({
+      key = function() return Sn.BuyPress() end,
+      wheel = function() return Sn.WheelPress(1) end,
+      window = function() return Sn.Confirm(Sn.AskInfo()) end,
+    }) do
+      for what, case in pairs({ -- the first is under the quote of 2600, the second is not
+        share = { share(0.5), share(0.6) },
+        ["My list price"] = { mine({ max = 2000 }), mine({ max = 2700 }), { mode = "max", max = 3000 } },
+        ["My list share"] = { mine({ pct = 0.5 }), mine({ pct = 0.6 }), { pct = 0.7 } },
+      }) do
+        for i = 1, 2 do
+          local at, pays = what .. ", " .. way .. ": ", i == 2
+          open(); shown = { item(100) }; book[100] = list({ 2600, 40 })
+          if case[3] then Sn.Add(100, case[3]) end
+          if way == "window" then AGB_DB.settings.sniperAsk = "always" end
+          F.Press(100); answer(100); F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 104000); clock = clock + 5
+          case[i]()
+          eq((press()), pays, at .. "a quote " .. (pays and "under" or "over") .. " the new max")
+          eq(count("confirmc:"), pays and 1 or 0, at .. "paid only under it")
+          if not pays then eq(Sn.Pending(), nil, at .. "the quote is dropped"); eq(F.Step(100), "check", at .. "the button checks again") end
+        end
+      end
+    end
+    -- the average is under the new max, the dearest unit is over it: dropped as well
+    open(); shown = { item(100) }; book[100] = list({ 2000, 40 }, { 2900, 10 })
+    F.Press(100); answer(100); F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2180, 109000); clock = clock + 5
+    AGB_DB.settings.sniperDefaultPct = 0.5; eq((Sn.BuyPress()), false, "a unit over the new max: not bought"); eq(count("confirmc:"), 0, "nothing paid")
     -- a purchase already sent is counted, whatever the share says since
     open(); shown = { item(100) }; book[100] = list({ 2600, 40 })
     F.Press(100); answer(100); F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 104000); F.Press(100)

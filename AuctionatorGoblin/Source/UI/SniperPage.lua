@@ -969,6 +969,13 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- Buy next (key binding or wheel up): starts the top listing's purchase, the next press confirms it.
   function page:BuyNext()
+    if self.folded.buy then -- the player buys no row they cannot see: this press only shows them
+      self.folded.buy = nil
+      self:RefreshScan()
+      self.rlist:ScrollTo(function(r) return r.section == "buy" end, true)
+      say(scanMsg, L["Buy now was closed and is open again. Press once more to buy."], "gold")
+      return
+    end
     local before = Sn.Pending()
     local top = (not before) and Sn.Queue()[1] or nil
     local ok, why, info = Sn.BuyPress()
@@ -1279,8 +1286,8 @@ function UI.CreateSniperPage(parent, ctx)
     if row.dbKey then
       if pendingFor(row) then return buyLabel(row), buyEnabled(row) end
       if not Sn.Ready() then return T.Button(nil, nil, false) end
-      if v.kind ~= "buy" and v.kind ~= "check" then return "" end
-      return L["Buy %d for %s"]:format(row.qty, U.CoinsShort(row.buyout or row.unitPrice)), buyEnabled(row)
+      local text = T.ListingButton(v, row)
+      return text, text ~= "" and buyEnabled(row)
     end
     local step, info = F.Step(id, true)
     local text, on = T.Button(step, info, Sn.Ready())

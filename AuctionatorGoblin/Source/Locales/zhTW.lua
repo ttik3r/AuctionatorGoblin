@@ -3871,6 +3871,7 @@ AGB.AddLocale({ "zhTW" }, function(L)
   L["Buy at %s or less"] = "以 %s 或更低購買"
   L["Buy low, list higher"] = "低價買入，高價上架"
   L["Buy now"] = "現在購買"
+  L["Buy now was closed and is open again. Press once more to buy."] = "「現在購買」先前已收合，現已展開。再按一次即可購買。"
   L["Cheapest now %s"] = "目前最低 %s"
   L["Check next: %s"] = "查看下一個：%s"
   L["Check price"] = "查看價格"

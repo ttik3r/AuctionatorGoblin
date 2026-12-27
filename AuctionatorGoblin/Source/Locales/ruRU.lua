@@ -3871,6 +3871,7 @@ AGB.AddLocale({ "ruRU" }, function(L)
   L["Buy at %s or less"] = "Купить за %s или дешевле"
   L["Buy low, list higher"] = "Купить дешевле, выставить дороже"
   L["Buy now"] = "Покупать сейчас"
+  L["Buy now was closed and is open again. Press once more to buy."] = "Раздел «Покупать сейчас» был свёрнут и снова открыт. Нажмите ещё раз, чтобы купить."
   L["Cheapest now %s"] = "Сейчас самый дешёвый: %s"
   L["Check next: %s"] = "Проверить следующий: %s"
   L["Check price"] = "Проверить цену"

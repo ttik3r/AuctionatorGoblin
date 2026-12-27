@@ -3871,6 +3871,7 @@ AGB.AddLocale({ "esES", "esMX" }, function(L)
   L["Buy at %s or less"] = "Compra a %s o menos"
   L["Buy low, list higher"] = "Compra barato, publica más caro"
   L["Buy now"] = "Comprar ahora"
+  L["Buy now was closed and is open again. Press once more to buy."] = "Comprar ahora estaba cerrado y vuelve a estar abierto. Pulsa otra vez para comprar."
   L["Cheapest now %s"] = "El más barato ahora: %s"
   L["Check next: %s"] = "Comprobar siguiente: %s"
   L["Check price"] = "Comprobar precio"

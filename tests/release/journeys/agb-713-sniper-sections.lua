@@ -98,6 +98,24 @@ return {
     P.look("Sniper results, the rest to scan", { P.window() })
     P.click(head("todo"))
 
+    P.step("with Buy now folded, the first Buy next only opens it")
+    P.click(head("buy"))
+    P.expect(not item(DEAL), "Buy now is folded")
+    P.press("the Buy next key", AGB_SnipeBuy)
+    P.expect(item(DEAL), "Buy now is open again")
+    P.expect(#quotes == 0 and not Sn.Pending(), "and nothing is bought", tostring(quotes[1]))
+
+    P.step("a quote waiting behind the fold is not confirmed either")
+    P.press("the Buy next key", AGB_SnipeBuy)
+    P.eq(#quotes, 1, "the next press asks for the price")
+    P.click(head("buy"))
+    local was = Sn.Pending()
+    P.press("the Buy next key", AGB_SnipeBuy)
+    P.expect(item(DEAL) and was and Sn.Pending() and Sn.Pending().status == was.status, "the press opens Buy now and confirms nothing", was and was.status)
+    P.game("the player cancels", function() Sn.CancelPurchase() end)
+    quotes[1] = nil
+    P.wait(1)
+
     P.step("Buy next takes the top Buy now row, and nothing once Buy now is empty")
     P.press("the Buy next key", AGB_SnipeBuy)
     P.expect(#quotes == 1 and quotes[1] == DEAL, "Buy next asks for a price on the deal", tostring(quotes[1]))

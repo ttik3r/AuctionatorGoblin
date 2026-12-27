@@ -1,4 +1,4 @@
--- SkillUp Forever (FAL-497, FAL-502): the adapter (Integration/SkillUp.lua) against a stubbed SkillUpForever.API (loaded, loading,
+-- SkillUp Forever (AGB-497, AGB-502): the adapter (Integration/SkillUp.lua) against a stubbed SkillUpForever.API (loaded, loading,
 -- none, missing, poisoned, wrong version, bad answers), the trainer rows with its learn skill and fee, its colour thresholds
 -- for the planner, and the trainer fees in a climb. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
@@ -154,6 +154,75 @@ return function(A, eq, fresh, NOW)
   SU.Levels(100); SU.Levels(105)
   eq(calls.skill, n, "thresholds are kept, none too")
 
+  -- ## Working Overtime (AGB-661): RecipeSkill's chance factor, the character's, so one for every recipe ----------------
+  install()
+  eq(SU.Chance(105), nil, "a recipe SkillUp does not know: no factor yet")
+  fake.skill[100] = { yellow = 60, grey = 90, chanceBonus = 20, chanceMultiplier = 1.2 }
+  local mul, add = SU.Chance(100)
+  eq(mul == 1.2 and add == 0, true, "the multiplier; the legacy bonus is not added on top")
+  mul, add = SU.Chance(105)
+  eq(mul == 1.2 and add == 0, true, "once known, any recipe reads it")
+  local asked = calls.skill
+  SU.Chance(100); SU.Levels(100)
+  eq(calls.skill, asked, "kept with the thresholds")
+  -- the player turns the estimate off in SkillUp: its callback reads the factor again, and the views refresh on a change
+  local refreshed, realChanged0 = 0, A.Data.Changed
+  A.Data.Changed = function() refreshed = refreshed + 1 end
+  fake.skill[100].chanceMultiplier, fake.skill[100].chanceBonus = 1, 0
+  fire()
+  mul, add = SU.Chance(100)
+  eq(mul == 1 and add == 0, true, "off: 1 and no bonus")
+  eq(refreshed, 1, "a changed factor refreshes the views")
+  eq(calls.skill, asked + 1, "one RecipeSkill per callback")
+  fire()
+  eq(refreshed, 1, "an unchanged factor (a bag change) refreshes nothing")
+  A.Data.Changed = realChanged0
+  -- an older SkillUp: no multiplier, the additive bonus in percentage points
+  install()
+  fake.skill[100] = { yellow = 60, grey = 90, chanceBonus = 20 }
+  mul, add = SU.Chance(100)
+  eq(mul == 1 and add == 0.2, true, "no multiplier: chanceBonus, as a share")
+  install()
+  fake.skill[100] = { yellow = 60, grey = 90 }
+  mul, add = SU.Chance(100)
+  eq(mul == 1 and add == 0, true, "neither (SkillUp before minor 16): 1 and no bonus")
+  for i, bad in ipairs({ "1.2", 0, -1, 0.5, 0 / 0, math.huge, {} }) do
+    install()
+    fake.skill[100] = { yellow = 60, grey = 90, chanceMultiplier = bad, chanceBonus = 20 }
+    mul, add = SU.Chance(100)
+    eq(mul == 1 and add == 0.2, true, "a bad multiplier falls back to the bonus: " .. i)
+  end
+  for i, bad in ipairs({ "20", -5, 0 / 0, math.huge, 101 }) do
+    install()
+    fake.skill[100] = { yellow = 60, grey = 90, chanceBonus = bad }
+    mul, add = SU.Chance(100)
+    eq(mul == 1 and add == 0, true, "a bad bonus is none: " .. i)
+  end
+  SkillUpForever = nil
+  SU.Reset()
+  eq(SU.Chance(100), nil, "no SkillUp: no factor")
+
+  -- the planner: the factor raises every yellow and green chance (capped at 1), so a point takes fewer crafts
+  fresh()
+  install()
+  local recs = { [100] = { p = "Tailoring", r = { { 10, 1 } }, o = 11, th = { yellow = 50, grey = 70 } } }
+  local function climb()
+    return LU.Plan(AGB_DB, { prof = "Tailoring", current = 50, target = 60, recipes = recs, held = {}, cut = 0.05,
+      costOf = function() return nil end, marketOf = function() return 10 end, chanceOf = function() return nil end })
+  end
+  local pct = function(x) return x and math.floor(x * 100 + 0.5) end
+  local plain = climb().steps[1]
+  eq(plain.crafts, 14, "no factor: 1/1 + 1/0.95 + ... + 1/0.55, 14 crafts")
+  eq(pct(plain.chanceFrom) .. ">" .. pct(plain.chanceTo), "100>55", "the chance at the step's first and last point")
+  fake.skill[100] = { yellow = 50, grey = 70, chanceMultiplier = 1.2 }
+  SU.Reset()
+  local boosted = climb().steps[1]
+  eq(boosted.crafts, 12, "x1.2, capped at 1: 12 crafts")
+  eq(pct(boosted.chanceFrom) .. ">" .. pct(boosted.chanceTo), "100>66", "the chances with the factor")
+  fake.skill[100] = { yellow = 50, grey = 70, chanceBonus = 20 }
+  SU.Reset()
+  eq(pct(climb().steps[1].chanceTo), 75, "an older SkillUp: 55% + 20 points")
+
   -- ## Loading: never kept, replaced when SkillUp says it is done --------------------------------------------------
   install()
   fake.req[100] = { skill = 57, source = "trainer", trainerFee = 1000 }
@@ -181,6 +250,35 @@ return function(A, eq, fresh, NOW)
   eq(changed, 1, "and tell nobody")
   A.Data.Changed = realChanged
 
+  -- a trainer answer is asked again at each callback (SkillUp 1.24): SkillUp says "trainer" for a recipe only the other
+  -- faction's trainers teach until it has read who they are (QuestieDB), then its recipe item
+  install()
+  fake.req[110] = { skill = 125, source = "trainer", trainerFee = 900 }
+  fake.req[111] = { skill = 90, source = "item", recipeItem = 7000 }
+  eq(SU.Requirement(110).source, "trainer", "a trainer answer"); SU.Requirement(111)
+  v, changed = SU.Version(), 0
+  A.Data.Changed = function() changed = changed + 1 end
+  fire()
+  eq(SU.Version(), v, "the same trainer answer at a callback: nothing moves")
+  eq(changed, 0, "and nobody is told")
+  fake.req[110] = { skill = 125, source = "item", recipeItem = 7001 }
+  fake.req[111] = { skill = 95, source = "item", recipeItem = 7000 }
+  local asked = calls.req
+  fire()
+  eq(calls.req, asked + 1, "a callback asks again only the trainer answers")
+  eq(SU.Version(), v + 1, "a trainer answer that turned into an item moves the version")
+  eq(changed, 1, "and tells the views")
+  local r2 = SU.Requirement(110)
+  eq(r2.source == "item" and r2.recipeItem == 7001 and r2.fee == nil, true, "the recipe item is the answer now")
+  eq(SU.Requirement(111).skill, 90, "an item answer is kept")
+  fake.req[112] = { skill = 10, source = "trainer" }
+  SU.Requirement(112)
+  fake.req[112] = nil
+  fire()
+  eq(SU.Requirement(112), nil, "a trainer answer SkillUp no longer gives is dropped")
+  eq(SU.Version(), v + 2, "and moves the version")
+  A.Data.Changed = realChanged
+
   -- an API that errors on Subscribe still answers, and is not retried on every read
   install({ Subscribe = function() calls.subscribe = calls.subscribe + 1; error("no") end })
   fake.req[100] = { skill = 12, source = "trainer" }
@@ -190,7 +288,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Trainer rows: the learn skill and the fee ------------------------------------------------------------------
   fresh()
-  local db = AHLEDGER_DB
+  local db = AGB_DB
   local spell -- a trainer recipe the data has neither a real skill nor a fee for: its skill is the placeholder estimate
   for sp, raw in pairs(RS.Data().trainer) do if not raw[7] and not raw[8] and raw[4] and (not spell or sp < spell) then spell = sp end end
   local st = RS.StaticTrainer(spell)
@@ -260,7 +358,7 @@ return function(A, eq, fresh, NOW)
   fake.skill[2332] = { yellow = 33, grey = 66 }
   SU.Reset()
   eq(RS.ClimbRecipes(db, "Alchemy")[2332].th.yellow, 33, "and SkillUp's when it answers")
-  eq(RS.PlanRecipes(db)[2389].th.yellow, 44, "the planner's recipes (/fal levelup) take them too")
+  eq(RS.PlanRecipes(db)[2389].th.yellow, 44, "the planner's recipes (/agb levelup) take them too")
   SkillUpForever = nil
   SU.Reset()
   eq(RS.ClimbRecipes(db, "Tailoring")[2389].th.yellow, 50, "without SkillUp: the static ones")
@@ -279,7 +377,7 @@ return function(A, eq, fresh, NOW)
   trc = RS.ClimbRecipes(db, tprof)[spell]
   eq(trc.loEst == true and trc.fee == nil and trc.th.yellow == st.th.yellow, true, "without SkillUp: an estimated lo, the static colours, no fee")
 
-  -- ## Trainer fees in the climb (FAL-502) --------------------------------------------------------------------------
+  -- ## Trainer fees in the climb (AGB-502) --------------------------------------------------------------------------
   -- the planner pays a recipe's fee once, with its first step, however many crafts it takes
   local src = { costOf = function() return nil end, marketOf = function() return 10 end, chanceOf = function() return nil end, cut = 0.05, now = NOW }
   local function plan(recipes, curve)
@@ -383,7 +481,7 @@ return function(A, eq, fresh, NOW)
   eq(checked > 0, true, "climbs with fees over 1g were checked: " .. checked)
   feeCopper = 900
 
-  -- ## Learned recipes: Characters and Knows (FAL-503) ----------------------------------------------------------------
+  -- ## Learned recipes: Characters and Knows (AGB-503) ----------------------------------------------------------------
   install()
   fake.chars = { "A-Realm", 5, "", "B Bee-Realm" }
   fake.learned["A-Realm"] = { [100] = true }
@@ -421,7 +519,7 @@ return function(A, eq, fresh, NOW)
 
   -- the merge: our keys, read-only
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   local row = RS.Static(2598)
   local rprof, rskill, rspell = row.prof, row.skill, row.spell
   db.profSkill = { ["A-Realm"] = { [rprof] = { cur = rskill + 10, max = 300, t = NOW } }, ["B-Realm"] = { [rprof] = { cur = rskill + 10, max = 300, t = NOW } } }
@@ -500,7 +598,7 @@ return function(A, eq, fresh, NOW)
   SU.Reset()
   eq(RS.ClimbRecipes(db, "Leatherworking")[victim2].fee, nil, "no fee for a recipe SkillUp says an alt knows")
 
-  -- ## Craft cost through SkillUp's sub-crafts (FAL-505) ---------------------------------------------------------------
+  -- ## Craft cost through SkillUp's sub-crafts (AGB-505) ---------------------------------------------------------------
   local Cr = A.Crafting
   install()
   fake.parts[900] = { mats = { { itemID = 30, count = 3 }, { itemID = 21, count = 1 } }, subs = { { recipeID = 901, itemID = 20, crafts = 1, made = 2 } } }
@@ -633,7 +731,7 @@ return function(A, eq, fresh, NOW)
   rs = rows(d)
   eq(rs[1].cost, 850, "without SkillUp: the current cost"); eq(rs[1].sub, nil, "no sub")
 
-  -- ## Tracked routes' reagents (FAL-504) --------------------------------------------------------------------------------
+  -- ## Tracked routes' reagents (AGB-504) --------------------------------------------------------------------------------
   install()
   fake.routes = {
     { profession = "Tailoring", skillLine = 197, target = 150, items = { { itemID = 100, need = 20, have = 5, missing = 15 }, { itemID = 101, need = 4 },
@@ -696,7 +794,7 @@ return function(A, eq, fresh, NOW)
 
   -- the bag advice: units held back up to what a route needs, outside the totals
   fresh()
-  db = AHLEDGER_DB
+  db = AGB_DB
   local SA = A.SellAdvisor
   local ah = { best = "ah", net = 100 }
   local function track(r) fake.routes = r; quietly(fire) end
@@ -748,6 +846,66 @@ return function(A, eq, fresh, NOW)
   eq(SU.Available(), true, "Use SkillUp back on: available again")
   eq(SU.Requirement(2153) and SU.Requirement(2153).skill, 5, "Use SkillUp back on: the requirement is asked again")
   eq(calls.req, before + 1, "...once, then kept")
+
+  -- ## Live AH prices to SkillUp's routes (ObservePrices, SkillUp 1.24) ---------------------------------------------------
+  -- a commodity search's cheapest unit price at which 5 of other sellers' units are listed goes to SkillUp; items, too few
+  -- units, own units and no SkillUp ObservePrices send nothing
+  local realCAH = C_AuctionHouse
+  local rows, observed = {}, {}
+  C_AuctionHouse = {
+    GetNumCommoditySearchResults = function(id) return #(rows[id] or {}) end,
+    GetCommoditySearchResultInfo = function(id, i) return rows[id][i] end,
+  }
+  install({ ObservePrices = function(caller, prices) observed[#observed + 1] = { caller = caller, prices = prices }; return true end })
+  rows[2589] = { { unitPrice = 90, quantity = 20, numOwnerItems = 20 }, { unitPrice = 0, quantity = 5 },
+    { unitPrice = 104, quantity = 50, numOwnerItems = 10 }, { unitPrice = 120, quantity = 500 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  eq(#observed, 1, "a commodity search's answer goes to SkillUp")
+  eq(observed[1].caller, "AuctionatorGoblin", "under our name")
+  eq(observed[1].prices[2589], 104, "the cheapest unit other sellers list (own units and no price left out)")
+  rows[2592] = { { unitPrice = 60, quantity = 10 }, { unitPrice = 10, quantity = 1 }, { unitPrice = 12, quantity = 2 },
+    { unitPrice = 30, quantity = 4, numOwnerItems = 2 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+  eq(observed[2] and observed[2].prices[2592], 30, "a bait unit or two never sets the price: the cheapest where 5 are listed")
+  rows[2593] = { { unitPrice = 10, quantity = 4 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2593)
+  eq(#observed, 2, "fewer than 5 units listed: nothing sent")
+  local n = 0; for _ in pairs(observed[1].prices) do n = n + 1 end
+  eq(n, 1, "that item only")
+  rows[2590] = { { unitPrice = 50, quantity = 3, numOwnerItems = 3 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2590)
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2591)
+  eq(#observed, 2, "only own units, or no listing: nothing sent")
+  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589 })
+  eq(#observed, 2, "an item search (one price per variant) sends nothing")
+  s.useSkillUp = false
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  eq(#observed, 2, "Use SkillUp off: nothing sent")
+  s.useSkillUp = nil
+  -- SkillUp still loading: the price is held for its next callback, and the static answers are kept
+  local loading = true
+  install({ ObservePrices = function(caller, prices)
+    if loading then return nil, "loading" end
+    observed[#observed + 1] = { caller = caller, prices = prices }; return true
+  end })
+  fake.req[2153] = { skill = 5, source = "item" }
+  eq(SU.Requirement(2153) and SU.Requirement(2153).skill, 5, "a requirement is kept")
+  local v0, req0 = SU.Version(), calls.req
+  observed = {}
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  eq(#observed, 0, "SkillUp loading: nothing taken yet")
+  loading = false
+  fire()
+  eq(observed[1] and observed[1].prices[2589], 104, "...the held price goes at SkillUp's next callback")
+  eq(SU.Version() == v0 and SU.Requirement(2153) ~= nil and calls.req == req0, true,
+    "...and a loading price answer drops no requirement")
+  fire()
+  eq(#observed, 1, "...once")
+  install()
+  eq(pcall(A.Events.Dispatch, "COMMODITY_SEARCH_RESULTS_UPDATED", 2589), true, "a SkillUp without ObservePrices: no error")
+  install({ ObservePrices = function() error("boom") end })
+  eq(pcall(A.Events.Dispatch, "COMMODITY_SEARCH_RESULTS_UPDATED", 2589), true, "an ObservePrices that raises: no error")
+  C_AuctionHouse = realCAH
 
   SkillUpForever = saved
   SU.Reset()

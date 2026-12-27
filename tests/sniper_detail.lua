@@ -1,4 +1,4 @@
--- Tests for Source/Ledger/SniperDetail.lua (FAL-451): the lines of the Sniper detail pane for a scan listing, a
+-- Tests for Source/Ledger/SniperDetail.lua (AGB-451): the lines of the Sniper detail pane for a scan listing, a
 -- Recommended deal and a Flips row. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local D, U = A.SniperDetail, A.Util
@@ -18,7 +18,7 @@ return function(A, eq, fresh, NOW)
   eq(keys(m), "lowest,value,cut,profit,age", "hit: the lines, in order")
   eq(fact(m, "lowest"), U.CoinsShort(6000), "hit: the lowest listing")
   local _, valueLabel = fact(m, "value")
-  eq(valueLabel:find("14-day median", 1, true) ~= nil, true, "hit: the market value says it is a 14-day median")
+  eq(valueLabel:find("recent median", 1, true) ~= nil, true, "hit: the market value says it is a recent median")
   eq(fact(m, "value"), U.CoinsShort(10000), "hit: the normal value")
   local cutText, cutLabel = fact(m, "cut")
   eq(cutText, U.CoinsShort(9500), "hit: the value after the 5% cut"); eq(cutLabel:find("5%", 1, true) ~= nil, true, "hit: the cut is named")

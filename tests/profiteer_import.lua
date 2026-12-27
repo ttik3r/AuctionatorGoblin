@@ -100,7 +100,7 @@ return function(A, eq, fresh, NOW)
   eq(other(plan, "trainer", -100).source, "Training", "pf training")
   eq(other(plan, "other", 10).source, "Unattributed", "pf other in")
   eq(#plan.other, 10, "pf other count")
-  eq(count(AHLEDGER_DB.postings) + #AHLEDGER_DB.sales + #AHLEDGER_DB.other, 0, "pf map writes nothing")
+  eq(count(AGB_DB.postings) + #AGB_DB.sales + #AGB_DB.other, 0, "pf map writes nothing")
 
   -- import, re-import, a grown ledger, undo
   fresh()
@@ -110,33 +110,33 @@ return function(A, eq, fresh, NOW)
   local got
   P.Import(ledger(), function(stats) got = stats end)
   eq(got and got.sales, 2, "pf import done callback")
-  eq(#AHLEDGER_DB.sales, 2, "pf sales stored"); eq(#AHLEDGER_DB.purchases, 2, "pf purchases stored")
-  eq(#AHLEDGER_DB.failures, 1, "pf failures stored"); eq(count(AHLEDGER_DB.postings), 2, "pf postings stored")
-  eq(#AHLEDGER_DB.other, 10, "pf other stored")
-  local stored = find(AHLEDGER_DB.sales, function(r) return r.itemID == 2589 end)
-  eq(AHLEDGER_DB.postings[stored.postingId] ~= nil, true, "pf stored sale links its posting")
+  eq(#AGB_DB.sales, 2, "pf sales stored"); eq(#AGB_DB.purchases, 2, "pf purchases stored")
+  eq(#AGB_DB.failures, 1, "pf failures stored"); eq(count(AGB_DB.postings), 2, "pf postings stored")
+  eq(#AGB_DB.other, 10, "pf other stored")
+  local stored = find(AGB_DB.sales, function(r) return r.itemID == 2589 end)
+  eq(AGB_DB.postings[stored.postingId] ~= nil, true, "pf stored sale links its posting")
   eq(said[#said], "Forever Profiteer import done: 2 sales, 2 purchases, 2 postings, 1 failures, 10 other gold added. Skipped 0 already imported, 0 already recorded, 4 unusable.", "pf summary")
-  eq(AHLEDGER_DB.imports[1].source, "profiteer", "pf logged")
-  eq(A.ImportLog.Describe(A.ImportLog.Last(AHLEDGER_DB)):find("Forever Profiteer", 1, true) ~= nil, true, "pf log label")
+  eq(AGB_DB.imports[1].source, "profiteer", "pf logged")
+  eq(A.ImportLog.Describe(A.ImportLog.Last(AGB_DB)):find("Forever Profiteer", 1, true) ~= nil, true, "pf log label")
   P.Import(ledger())
-  eq(#AHLEDGER_DB.sales + #AHLEDGER_DB.purchases + #AHLEDGER_DB.failures + #AHLEDGER_DB.other, 15, "pf re-import adds nothing")
-  eq(count(AHLEDGER_DB.postings), 2, "pf re-import adds no posting")
+  eq(#AGB_DB.sales + #AGB_DB.purchases + #AGB_DB.failures + #AGB_DB.other, 15, "pf re-import adds nothing")
+  eq(count(AGB_DB.postings), 2, "pf re-import adds no posting")
   eq(said[#said], "Forever Profiteer import done: 0 sales, 0 purchases, 0 postings, 0 failures, 0 other gold added. Skipped 17 already imported, 0 already recorded, 4 unusable.", "pf re-import summary")
-  eq(#AHLEDGER_DB.imports, 1, "pf re-import logs nothing")
+  eq(#AGB_DB.imports, 1, "pf re-import logs nothing")
   local grown = ledger()
   table.insert(grown.tx, { type = "quest", t = NOW - 10, char = C, amount = 300, note = "Later" })
   P.Import(grown)
-  eq(#AHLEDGER_DB.other, 11, "pf grown ledger adds only the new entry")
+  eq(#AGB_DB.other, 11, "pf grown ledger adds only the new entry")
   A.Print = oldPrint
-  A.ImportLog.Undo(AHLEDGER_DB)
-  A.ImportLog.Undo(AHLEDGER_DB)
-  eq(#AHLEDGER_DB.sales + #AHLEDGER_DB.purchases + #AHLEDGER_DB.failures + #AHLEDGER_DB.other, 0, "pf undo removes everything")
-  eq(count(AHLEDGER_DB.postings), 0, "pf undo removes postings"); eq(count(AHLEDGER_DB.importedKeys), 0, "pf undo forgets keys")
+  A.ImportLog.Undo(AGB_DB)
+  A.ImportLog.Undo(AGB_DB)
+  eq(#AGB_DB.sales + #AGB_DB.purchases + #AGB_DB.failures + #AGB_DB.other, 0, "pf undo removes everything")
+  eq(count(AGB_DB.postings), 0, "pf undo removes postings"); eq(count(AGB_DB.importedKeys), 0, "pf undo forgets keys")
 
   -- what we recorded ourselves is not imported again
   fresh()
   A.Match.RecordSale({ itemName = "Linen Cloth", itemID = 2589, qty = 20, gross = 1000, cut = 50, depositBack = 60, t = NOW - 3010 })
-  local function own(r) r.char = ME; table.insert(AHLEDGER_DB.other, r) end
+  local function own(r) r.char = ME; table.insert(AGB_DB.other, r) end
   own({ t = NOW - 1785, kind = "repair", amount = -120, source = "Repair" })
   own({ t = NOW - 1500, kind = "loot", amount = 5, source = "Loot" }) -- inside Profiteer's folded loot entry
   local p2 = P.Map(ledger())
@@ -178,6 +178,128 @@ return function(A, eq, fresh, NOW)
   eq(okBad, true, "pf wrongly typed fields do not throw")
   eq(okBad and bad.stats.invalid, 3, "pf repair, sale and buy with no amount are unusable")
   eq(okBad and bad.stats.other.quest, 1, "pf odd fields keep the quest")
+
+  -- Profiteer 0.9.0 sync: an entry from another computer keeps only t, type, char, item, qty, amount, refund and name,
+  -- plus synced = true and own = true for gold between your own characters (no AH, cut note, hours or other side)
+  fresh()
+  local function synced()
+    return { chars = { [C] = { faction = "Horde" } }, tx = {
+      { type = "deposit", t = NOW - 5000, char = C, amount = 60, itemID = 2589, name = "Linen Cloth", qty = 20, synced = true },
+      { type = "sale", t = NOW - 3000, char = C, amount = 1010, itemID = 2589, name = "Linen Cloth", qty = 20, refund = 60,
+        synced = true },
+      { type = "mailin", t = NOW - 2000, char = C, amount = 5000, own = true, synced = true },
+      { type = "mailout", t = NOW - 1990, char = C, amount = 7000, own = true, synced = true },
+      { type = "mailout", t = NOW - 1980, char = C, amount = 30, own = true, synced = true },
+      { type = "mailin", t = NOW - 1970, char = C, amount = 400, synced = true },
+    } }
+  end
+  local okS, ps = pcall(P.Map, synced())
+  eq(okS, true, "pf synced entries map without errors")
+  local ss, sp = okS and ps.sales[1] or {}, okS and ps.postings[1] or {}
+  local wantGross = math.floor(950 / (1 - A.Util.Cut("faction")) + 0.5)
+  eq(ss.gross, wantGross, "pf synced sale gross from the learned cut")
+  eq(ss.cut, wantGross - 950, "pf synced sale cut from the learned cut"); eq((ss.cut or 0) > 0, true, "pf synced sale cut not 0")
+  eq(ss.depositBack, 60, "pf synced sale deposit back"); eq(ss.ah, nil, "pf synced sale AH unknown")
+  eq(sp.deposit, 60, "pf synced deposit"); eq(sp.duration, nil, "pf synced deposit has no duration")
+  eq(sp.ah, nil, "pf synced deposit AH not read from an estimated cut")
+  eq(ss._post == sp and sp.state, "sold", "pf synced sale paired to its deposit")
+  local tin, tout = okS and other(ps, "transfer", 5000), okS and other(ps, "transfer", -7000)
+  eq(tin and A.Other.Kind(tin), "transfer", "pf own mail in is a transfer")
+  eq(tout and A.Other.Kind(tout), "transfer", "pf own mail out is a transfer")
+  -- the transfer's "To Unknown" reads in the player's language, as a mail's does
+  local L = A.L
+  local toWas, unknownWas = rawget(L, "To %s"), rawget(L, "Unknown")
+  rawset(L, "To %s", "A %s"); rawset(L, "Unknown", "Desconocido")
+  eq(tout and A.Other.SourceText(tout.source, tout.kind), "A Desconocido", "pf transfer source text translated")
+  rawset(L, "To %s", toWas); rawset(L, "Unknown", unknownWas)
+  eq(okS and other(ps, "mail", -30) and other(ps, "mail", -30).source, "Postage to Unknown", "pf own postage stays postage")
+  eq(okS and other(ps, "mail", 400) and other(ps, "mail", 400).source, "Unknown", "pf synced mail from someone else stays mail")
+  -- our own record of that mail claims the synced transfer
+  fresh()
+  table.insert(AGB_DB.other, { t = NOW - 2002, char = ME, kind = "mail", amount = 5000, source = "Alt" })
+  local pc = P.Map(synced())
+  eq(other(pc, "transfer", 5000), nil, "pf recorded mail claims the synced transfer"); eq(pc.stats.native, 1, "pf transfer claim counted")
+
+  -- Profiteer rewrites an entry after logging it (a purchase settled at what left, a stack part joined, a group of
+  -- non-stacking auctions cut to one, more loot folded in): importing again adds nothing
+  fresh()
+  local function live()
+    return { chars = {}, tx = {
+      { type = "buy", t = NOW - 3000, char = C, amount = 860, itemID = 2589, name = "Linen Cloth", qty = 8,
+        tiers = { { 100, 5 }, { 120, 3 } }, await = 8 },
+      { type = "buy", t = NOW - 2000, char = C, amount = 300, itemID = 2592, name = "Wool Cloth", qty = 5, await = 5 },
+      { type = "buy", t = NOW - 1500, char = C, amount = 4500, itemID = 4500, name = "Traveler's Backpack", qty = 15, await = 15 },
+      { type = "loot", t = NOW - 600, char = C, amount = 40, n = 2 },
+    } }
+  end
+  P.Import(live())
+  eq(#AGB_DB.purchases, 4, "pf live purchases imported")
+  eq(#AGB_DB.other, 0, "pf loot Profiteer can still fold into waits")
+  local l2 = live()
+  l2.tx[1].amount, l2.tx[1].tiers = 850, nil
+  l2.tx[2].qty, l2.tx[2].await, l2.tx[2].amount = 7, 7, 420
+  l2.tx[3].qty, l2.tx[3].await, l2.tx[3].amount = 1, 1, 300
+  l2.tx[4].amount, l2.tx[4].n, l2.tx[4].t = 90, 5, NOW - 100
+  local pr = P.Map(l2)
+  eq(pr.stats.purchases, 0, "pf rewritten purchases not imported again"); eq(pr.stats.dup, 3, "pf rewritten purchases known")
+  eq(#pr.other, 0, "pf growing loot still waits")
+  local realTime = time
+  time = function() return NOW + 1000 end
+  P.Import(l2)
+  eq(#AGB_DB.other, 1, "pf loot imported once it can no longer grow"); eq(AGB_DB.other[1].amount, 90, "pf loot whole")
+  local pr2 = P.Map(l2)
+  eq(P.NewRecords(pr2.stats), 0, "pf third import adds nothing")
+  time = realTime
+
+  -- keys saved by 0.1.7 (with the amount and count in the hash) still count as imported
+  fresh()
+  AGB_DB.importedKeys = AGB_DB.importedKeys or {}
+  AGB_DB.importedKeys[A.JImport.Hash("profiteer|quest|" .. (NOW - 500) .. "|" .. C .. "|200||||#1")] = true
+  local po = P.Map({ chars = {}, tx = { { type = "quest", t = NOW - 500, char = C, amount = 200 } } })
+  eq(po.stats.dup, 1, "pf 0.1.7 key still known"); eq(#po.other, 0, "pf 0.1.7 import not doubled")
+  -- a record matched by its 0.1.7 key gets its new key too, so a later rewrite by Profiteer is still known
+  fresh()
+  local function k017(ty, t, amount, itemID, name, qty, part)
+    return A.JImport.Hash(table.concat({ "profiteer", ty, t, C, amount, itemID or "", name or "", qty or "", part or "" }, "|")
+      .. "#1")
+  end
+  local function old()
+    return { chars = {}, tx = {
+      { type = "sale", t = NOW - 3000, char = C, amount = 1010, itemID = 2589, name = "Linen Cloth", qty = 20, refund = 60,
+        note = "AH cut 0g 0s 50c" },
+      { type = "buy", t = NOW - 2000, char = C, amount = 860, itemID = 2589, name = "Linen Cloth", qty = 8,
+        tiers = { { 100, 5 }, { 120, 3 } }, await = 8 },
+      { type = "deposit", t = NOW - 5000, char = C, amount = 60, itemID = 2589, name = "Linen Cloth", qty = 20, hours = 24 },
+    } }
+  end
+  AGB_DB.importedKeys = AGB_DB.importedKeys or {}
+  for _, k in ipairs({ k017("sale", NOW - 3000, 1010, 2589, "Linen Cloth", 20),
+    k017("buy", NOW - 2000, 860, 2589, "Linen Cloth", 8, 1), k017("buy", NOW - 2000, 860, 2589, "Linen Cloth", 8, 2),
+    k017("deposit", NOW - 5000, 60, 2589, "Linen Cloth", 20) }) do
+    AGB_DB.importedKeys[k] = true
+  end
+  local pk = P.Map(old())
+  eq(P.NewRecords(pk.stats), 0, "pf 0.1.7 import: nothing new"); eq(pk.stats.dup, 4, "pf 0.1.7 keys all known")
+  eq(count(AGB_DB.importedKeys), 4, "pf map writes no key")
+  P.Import(old())
+  local settled = old()
+  settled.tx[2].amount, settled.tx[2].tiers = 850, nil
+  local pk2 = P.Map(settled)
+  eq(P.NewRecords(pk2.stats), 0, "pf purchase settled after a 0.1.7 import not added again")
+
+  -- XE's day totals (Profiteer's /fp importxe: a day's sum per source and item, at noon) are skipped and counted;
+  -- XE's single records import
+  fresh()
+  local px = P.Map({ chars = {}, tx = {
+    { type = "loot", t = NOW - 86400 * 30, char = C, amount = 5000, n = 40, note = "mob, day total", xe = true },
+    { type = "sale", t = NOW - 86400 * 30, char = C, amount = 9500, itemID = 2589, name = "Linen Cloth", qty = 60,
+      note = "AH cut 5s, day total", xe = true },
+    { type = "quest", t = NOW - 86400 * 20, char = C, amount = 300, note = "A Quest", xe = true },
+  } })
+  eq(px.stats.xeDays, 2, "pf XE day totals counted"); eq(px.stats.sales, 0, "pf XE day total sale skipped")
+  eq(#px.other, 1, "pf XE day total loot skipped"); eq(px.stats.other.quest, 1, "pf XE single record imported")
+  eq(P.Summary(px.stats):find("Skipped 2 day totals from XE", 1, true) ~= nil, true, "pf summary names XE day totals")
+  eq(P.Summary(s):find("XE", 1, true), nil, "pf summary without XE day totals says nothing of them")
 
   ForeverProfiteerDB = nil
   fresh()

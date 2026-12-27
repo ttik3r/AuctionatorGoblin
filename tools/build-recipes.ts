@@ -1,7 +1,7 @@
-// Builds ForeverAuctionatorLedger/Source/Data/RecipeSources.lua: where each profession recipe item is learned,
+// Builds AuctionatorGoblin/Source/Data/RecipeSources.lua: where each profession recipe item is learned,
 // what it teaches and what it makes; and Source/Data/NoDisenchant.lua: the gear the client flags as not
 // disenchantable. Run with bun (tools/build-recipes.sh). Downloads go to a folder under /tmp
-// (or $FAL_RECIPES_CACHE) and are never committed. Every upstream is pinned below; to move to newer data, change a
+// (or $AGB_RECIPES_CACHE) and are never committed. Every upstream is pinned below; to move to newer data, change a
 // pin, run it again and review the diff of the generated files.
 //
 // Upstreams:
@@ -19,16 +19,15 @@
 //     in the live WoW: Forever client (product wowf, every build; the beta's wow_classic_beta is left out): the vendors
 //     selling each recipe item and their price, the mobs seen dropping one, and the fee and skill each trainer recipe
 //     asks. The Wago UiMap table names the zones of its positions.
-//   - Polestar's recordings (CC BY 4.0, the Polestar authors, https://github.com/fitzforge/polestar)
+//   - Polestar's recordings (CC BY 4.0, the Polestar authors, https://github.com/Polestar-Guides/polestar)
 //     data/codex/recorded.json at POLESTAR_SHA: what established players of its Polestar Recorder saw in the live
 //     client, trusted facts only: the vendors selling each recipe item and the mobs dropping one, with a drop chance
 //     where enough players looted the mob.
 // Licence texts: THIRD_PARTY_NOTICES.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { NEXUS_SHA, PFQUEST_SHA, EG_SHA, POLESTAR_SHA, root, localPath, nexusUrl, pfUrl, egUrl, polestarUrl, fetchAll, lua } from "./pf-data";
+import { NEXUS_SHA, PFQUEST_SHA, EG_SHA, POLESTAR_SHA, WAGO_BUILD, root, localPath, nexusUrl, pfUrl, egUrl, polestarUrl, wagoUrl, fetchAll, lua, csv } from "./pf-data";
 
-const WAGO_BUILD = "1.60.1.71309";
 // Recipe items from this id up that the Classic data does not have are new in Forever. Below it, items the
 // Classic data lacks are Season of Discovery or later leftovers in the client's tables: left out.
 const FOREVER_MIN_ID = 248000;
@@ -49,8 +48,8 @@ const PROFS: Record<string, string> = {
 };
 const PROF_LIST = [...new Set(Object.values(PROFS))].sort();
 
-const out = join(root, "ForeverAuctionatorLedger/Source/Data/RecipeSources.lua");
-const outNoDE = join(root, "ForeverAuctionatorLedger/Source/Data/NoDisenchant.lua");
+const out = join(root, "AuctionatorGoblin/Source/Data/RecipeSources.lua");
+const outNoDE = join(root, "AuctionatorGoblin/Source/Data/NoDisenchant.lua");
 // ItemSparse Flags_0 bit "no disenchant" (ITEM_FLAG_NO_DISENCHANT).
 const NO_DISENCHANT_FLAG = 0x8000;
 // Not disenchantable but missing from the client's ItemSparse (the server sends it): Greater Mystic Wand, made by
@@ -58,7 +57,7 @@ const NO_DISENCHANT_FLAG = 0x8000;
 const EXTRA_NO_DE = [11290];
 
 const urls: Record<string, string> = {};
-for (const t of WAGO_TABLES) urls[`wago/${t}.csv`] = `https://wago.tools/db2/${t}/csv?build=${WAGO_BUILD}`;
+for (const t of WAGO_TABLES) urls[`wago/${t}.csv`] = wagoUrl(t);
 urls["nexus/data.json"] = nexusUrl;
 for (const f of PF_FILES) urls[`pf/${f}`] = pfUrl(f);
 urls["eg/index.json"] = egUrl("index.json");
@@ -71,24 +70,6 @@ const local = (key: string) => localPath(pinOf(key), key);
 
 
 const text = (key: string) => Bun.file(local(key)).text();
-
-// ## CSV (quoted fields, "" escapes) ---------------------------------------------------------------------------
-function csv(src: string): Record<string, string>[] {
-  const rows: string[][] = [];
-  let row: string[] = [], f = "", q = false;
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i];
-    if (q) {
-      if (c === '"') { if (src[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c;
-    } else if (c === '"') q = true;
-    else if (c === ",") { row.push(f); f = ""; }
-    else if (c === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
-    else if (c !== "\r") f += c;
-  }
-  if (f !== "" || row.length) { row.push(f); rows.push(row); }
-  const head = rows[0];
-  return rows.slice(1).filter(r => r.length === head.length).map(r => Object.fromEntries(head.map((k, i) => [k, r[i]])));
-}
 
 // The shapes of the pfQuest and nexus files this reads (only the fields used). The files are pinned by commit, so
 // their layout is known: the parsed values are cast to these shapes, not validated.
@@ -360,7 +341,7 @@ async function build() {
   L.push(`--     {${EG_DATASETS.join(",")}}.json: data from Efficient Games (https://efficient.games), licensed under CC BY 4.0`);
   L.push(`--     (https://creativecommons.org/licenses/by/4.0/). Changed: reduced to recipe vendors, recipe drops and trainer`);
   L.push(`--     skills and fees, merged across builds and reshaped into this table's layout.`);
-  L.push(`--   Polestar's recordings (https://github.com/fitzforge/polestar) ${POLESTAR_SHA}, data/codex/recorded.json: what`);
+  L.push(`--   Polestar's recordings (https://github.com/Polestar-Guides/polestar) ${POLESTAR_SHA}, data/codex/recorded.json: what`);
   L.push(`--     established players of the Polestar Recorder saw, (c) the Polestar authors, licensed under CC BY 4.0`);
   L.push(`--     (https://creativecommons.org/licenses/by/4.0/). Changed: reduced to the trusted vendors and drops of recipe`);
   L.push(`--     items, merged with EG Link's and reshaped into this table's layout.`);
@@ -391,7 +372,7 @@ async function build() {
   L.push(`-- npcs[npcID] = { name, zone (index into zones), faction "A", "H", "AH" or "" (hostile) }; quests[id] = { giver npcID }.`);
   L.push(`-- The table is built by A.RecipeDataBuild on first use (Ledger/RecipeSources.lua, RS.Data), so a session with`);
   L.push(`-- the module off never holds it.`);
-  L.push(`local A = FAL`);
+  L.push(`local A = AGB`);
   L.push(`A.RecipeFactions = { ${[...factionsUsed].sort((a, b) => a - b).map(id => `[${id}] = ${q(factionName.get(String(id))!)}`).join(", ")} }`);
   L.push(`A.RecipeDataBuild = function()`);
   L.push(`return {`);
@@ -466,7 +447,7 @@ function writeNoDisenchant(item: Record<string, string>[], sparse: Record<string
     `-- Upstream: Wago DB2 CSVs of the WoW: Forever client, build ${WAGO_BUILD} (Item, ItemSparse): the items whose`,
     "-- ItemSparse Flags_0 has the no-disenchant bit, plus EXTRA_NO_DE. Game data (c) Blizzard Entertainment.",
     "-- [itemID] = true. Ledger/DEDeals.lua DD.Disenchantable reads it.",
-    "local A = FAL",
+    "local A = AGB",
     "A.NoDisenchant = {",
   ];
   for (let i = 0; i < sorted.length; i += 12) L.push(sorted.slice(i, i + 12).map(id => `[${id}]=true,`).join(""));

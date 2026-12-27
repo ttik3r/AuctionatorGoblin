@@ -57,7 +57,7 @@ return {
   {
     name = "stats-sections",
     title = "Read each Stats report from its navigation entry, and switch the reporting range",
-    covers = { "fal-254-stats-refresh" },
+    covers = { "agb-254-stats-refresh" },
     features = { "Stats" },
     boot = { pro = true },
     run = function(P)
@@ -66,8 +66,8 @@ return {
       local page = P.view().pages.stats
       P.step("the optional reports wait to be opened")
       for _, key in ipairs({ "flips", "crafts", "blackwater" }) do
-        P.eq(page.rows[key].head:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "-",
-          "the unopened " .. key .. " entry shows a dash")
+        P.eq(page.rows[key].head:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "...",
+          "the unopened " .. key .. " entry shows it is not calculated yet")
       end
       P.look("stats overview before opening optional reports")
       for _, d in ipairs(A.Stats.SECTIONS) do
@@ -90,7 +90,7 @@ return {
   {
     name = "stats-by-item",
     title = "Search and sort By item without recounting, then record a sale and tag the item",
-    covers = { "fal-254-stats-refresh", "fal-294-ignored-items" },
+    covers = { "agb-254-stats-refresh", "agb-294-ignored-items" },
     features = { "Stats", "Selling" },
     boot = { pro = false },
     run = function(P)
@@ -126,7 +126,7 @@ return {
 
       P.step("record another sale while the filtered report is open")
       local before = page:ItemRows()[1].soldQty
-      P.slash("/fal add sale Linen Cloth 11 2")
+      P.slash("/agb add sale Linen Cloth 11 2")
       P.wait(1)
       P.eq(page:ItemRows()[1].soldQty, before + 11, "By item includes the eleven newly recorded units")
       P.eq(page.section, "items", "the current report stays open")
@@ -139,7 +139,7 @@ return {
       P.rightClick(linen())
       P.pick("New tag...")
       StaticPopup_Show = real
-      if P.expect(popup and popup.which == "FAL_NEW_TAG", "New tag opens the name popup") then
+      if P.expect(popup and popup.which == "AGB_NEW_TAG", "New tag opens the name popup") then
         local editBox = { GetText = function() return "Cloth sales" end }
         P.press("type Cloth sales and press Accept", function()
           StaticPopupDialogs[popup.which].OnAccept({ editBox = editBox, EditBox = editBox,
@@ -147,7 +147,7 @@ return {
         end)
       end
       P.hover(linen())
-      P.expect((P.tooltip() or ""):find("Tags: Cloth sales", 1, true), "the Linen Cloth row tooltip shows its new tag")
+      P.expect((P.tooltip() or ""):find("Tags  Cloth sales", 1, true), "the Linen Cloth row tooltip shows its new tag")
       P.unhover()
       section(P, page, "tags")
       P.see("Cloth sales", "the new tag appears in Stats > Tags")
@@ -167,7 +167,7 @@ return {
   {
     name = "stats-long-values",
     title = "Long item names and silver-and-copper amounts show whole on the Ledger tile, Stats > Characters, Crates and Plan",
-    covers = { "fal-328-truncations" },
+    covers = { "agb-328-truncations" },
     features = { "Stats", "Goblinomics tools" },
     boot = { pro = false, text = "largest" },
     run = function(P)
@@ -228,7 +228,7 @@ return {
         P.wheel(worth.frame, -1)
       end
       P.expect(cell(worth, underGold, "gear"), "scrolling brings the alt's row on screen")
-      P.look("characters scrolled unsorted") -- FAL-349: the columns were sized before this row came into view
+      P.look("characters scrolled unsorted") -- AGB-349: the columns were sized before this row came into view
       for _ = 1, 4 do P.wheel(worth.frame, 1) end -- back to the top, so the sort below puts the alt in view
 
       P.step("Stats > Characters at the smallest window: sort by Gear to bring the alt up")
@@ -236,14 +236,21 @@ return {
       amounts("smallest window")
       P.look("stats characters sorted by gear")
 
-      P.step("the Ledger change tile names the aging-stock item")
+      P.step("the Ledger Next move tile names the top weekly change; its tooltip lists the aging stock")
       local potion = "Greater Nature Protection Potion"
       local function tile(label)
         P.eq(view.page, "ledger", label .. ": the Ledger tab opens")
-        local sub = view.pages.ledger.tiles[5].sub
-        P.expect(words(sub:GetText()) == potion, label .. ": the change tile's sub line names the item, got " .. words(sub:GetText()))
-        P.expect(fits(P, sub), label .. ": the change tile shows the item name whole")
-        P.see(potion, label .. ": the item name is drawn on the tile")
+        local t = view.pages.ledger.tiles[5]
+        local ch = view.pages.ledger.change
+        local top = A.Results.Top({ changes = ch.changes or {}, aged = ch.aged or {} })
+        local name = top and top.itemName or "?"
+        P.expect(top and top.perWeek, label .. ": the tile's change is a weekly one (AGB-629: weekly changes come first)")
+        P.expect(words(t.sub:GetText()):find(name, 1, true), label .. ": the tile's sub line names " .. name .. ", got " .. words(t.sub:GetText()))
+        P.expect(fits(P, t.sub), label .. ": the tile shows its sub line whole")
+        local tip = words(P.hover(t) or "")
+        P.expect(tip:find("Aged stock to sell, held now", 1, true) and tip:find(potion, 1, true),
+          label .. ": the tile's tooltip lists the aging " .. potion .. " under its heading", tip)
+        P.unhover()
         P.look(label .. " change tile")
       end
       P.open("ledger")
@@ -274,27 +281,33 @@ return {
       P.step("Plan: under a gold the summary shows its silver and copper, and the Over budget line shows whole")
       trading("plan", "Plan")
       local plan = view.pages.goldmaking.planView
-      P.type(plan.box.edit, "97s", { enter = true })
-      P.eq(A.DB.Get().settings.planInvest, 9700, "an Invest of 97s is saved in copper")
-      -- every generated action costs 2g or more: none fits 97s, and the summary says what the cheapest costs
-      P.eq(#plan.result.steps, 0, "no action fits 97s")
-      P.see("Nothing fits 97", "the summary names the amount in silver")
+      -- Free up gold, vendor and craft steps cost nothing or a few copper and always fit (AGB-688): with Disenchant
+      -- alone on, its cheapest action costs more than the 2s 97c typed
+      P.ctrlClick(plan.chips.de)
+      P.type(plan.box.edit, "2s 97c", { enter = true })
+      P.eq(A.DB.Get().settings.planInvest, 297, "an Invest of 2s 97c is saved in copper")
+      P.eq(#plan.result.steps, 0, "no action fits 2s 97c")
+      P.eq(plan.result.cheapest, 313, "the cheapest action costs 3s 13c")
+      local want = A.L["Nothing fits %s. The cheapest action costs %s."]:format(A.Util.CoinsShort(297), A.Util.CoinsShort(313))
+      P.eq(words(plan.summary:GetText()), words(want), "the summary names both amounts in silver and copper")
+      drawn(want, "the summary's amounts")
       P.expect(fits(P, plan.summary), "the summary shows whole")
       P.expect(fits(P, plan.note), "the note beside the summary fits, or has given way")
       drawn(plan.summary:GetText(), "the Plan summary")
       local divider = cell(plan.list, function(a) return a.divider end, "itemName")
       if P.expect(divider, "the Over budget line is on screen") then
-        P.expect(words(divider:GetText()):find("Over budget", 1, true), "the divider says Over budget: " .. words(divider:GetText()))
+        local over = A.L["Over budget · %d more, needs %s or more"]:format(#plan.result.rest, A.Util.CoinsShort(313))
+        P.eq(words(divider:GetText()), words(over), "the divider says Over budget, how many more and what they need")
         P.expect(fits(P, divider), "the Over budget line shows whole")
         drawn(divider:GetText(), "the Over budget line")
       end
-      P.look("plan 97s")
+      P.look("plan 2s 97c")
     end,
   },
   {
     name = "stats-char-pick",
     title = "A player picks a character on Stats > Characters and Stats > Capital and sees which one is picked",
-    covers = { "fal-335-char-pick", "fal-335-filters-width", "fal-355-356-cuts" },
+    covers = { "agb-335-char-pick", "agb-335-filters-width", "agb-355-356-cuts" },
     features = { "Stats" },
     boot = { pro = true, size = "840x498", text = "largest" },
     run = function(P)
@@ -356,7 +369,7 @@ return {
   {
     name = "stats-crafts-per-hour",
     title = "The Stats list shows Crafts gold per hour in one coin unit, whole in the smallest window at the largest text",
-    covers = { "fal-338-gph-header" },
+    covers = { "agb-338-gph-header" },
     features = { "Stats" },
     boot = { pro = true, size = "840x498", text = "largest" },
     run = function(P)
@@ -374,7 +387,7 @@ return {
       P.eq(P.window():GetWidth(), 840, "the window is at its smallest width")
       P.eq(A.Settings.TextOffset(A.UI.Settings()), 2, "the text is at its largest")
       local head = page.rows.crafts.head
-      P.eq(head:GetWidth(), 84, "the Crafts headline box in the section list is 84 px wide")
+      -- the headline box is as wide as its text: the section name keeps the room it needs (AGB-635)
       for _, case in ipairs({
         { 6287, "+", "Silver", "silver, with its copper left out" },
         { -6287, "-", "Silver", "a loss in silver" },
@@ -400,18 +413,31 @@ return {
         P.expect(coins(text, icon) == 1, "the headline shows its " .. icon:lower() .. " unit once: " .. text)
         P.expect(coins(text, "Gold") + coins(text, "Silver") + coins(text, "Copper") == 1,
           "the headline shows one coin unit, not two (" .. P.Ids.plain(text) .. ")")
+        P.expect(head:IsVisible(), "the Crafts headline shows beside its name")
         local lay = P.PG.textLayout(head, head:GetWidth())
         P.expect(not lay.cut and lay.lines and #lay.lines == 1 and lay.w <= head:GetWidth() + 0.5,
           "the Crafts headline fits its box whole (needs " .. lay.w .. " of " .. head:GetWidth() .. ")")
         P.look("stats list crafts " .. v)
       end
+      P.step("no crafting time recorded: the list shows the units crafted and says so")
+      P.click(page.rows.money)
+      P.game("the crafting sessions have no pace", function()
+        A.CraftLoop.Compute = function(...)
+          local R = compute(...)
+          if R and #R.items > 0 then R.perHour = nil end
+          return R
+        end
+        A.UI.ChangedNow()
+      end)
+      P.click(page.rows.crafts)
+      P.eq(page.rows.crafts.headTip, A.L["Units crafted: no crafting time recorded"], "the Crafts row explains a units figure")
       A.CraftLoop.Compute = compute
     end,
   },
   {
     name = "stats-fees-bars",
     title = "Stats > Fees keeps each bar clear of its amount at the largest text, and a label cut for the bar shows whole on hover",
-    covers = { "fal-342-fees-bar" },
+    covers = { "agb-342-fees-bar" },
     features = { "Stats" },
     boot = { pro = true, size = "840x498", text = "largest" },
     run = function(P)
@@ -450,7 +476,7 @@ return {
       local text = tot.label:GetText()
       local long = text .. " " .. text .. " " .. text
       -- the cut is the point: the label gives way so the bar keeps its room, and the layout check reports it
-      P.allow("layout", "truncated FALWindow/label  " .. text:sub(1, 10):gsub("%p", "%%%0"))
+      P.allow("layout", "truncated AGBWindow/label  " .. text:sub(1, 10):gsub("%p", "%%%0"))
       P.game("the Total label is three times as long", function() tot.label:SetText(long) end)
       P.textSize(A.Settings.TextSize(A.UI.Settings()).key) -- the labels are laid out again
       clear(fees, "a long label")
@@ -472,7 +498,7 @@ return {
   {
     name = "stats-capital-width",
     title = "A player reads Stats > Capital's By character list whole in the smallest window",
-    covers = { "fal-341-capital-width" },
+    covers = { "agb-341-capital-width" },
     features = { "Stats" },
     boot = { pro = true, size = "840x498" },
     run = function(P)
@@ -510,7 +536,7 @@ return {
   {
     name = "stats-filters-prices",
     title = "A player scans, picks characters in Filters and reads Capital, Buyers, Money and Market's Sold",
-    covers = { "fal-383-stats-numbers" },
+    covers = { "agb-383-stats-numbers" },
     features = { "Stats" },
     boot = { pro = true },
     run = function(P)
@@ -530,14 +556,10 @@ return {
       P.eq(page.sections.capital.Data().value, want, "Capital shows the stock at the scan's prices")
       P.look("stats capital after a scan")
 
-      P.step("the Buyers and Durations entries follow a character picked in Filters")
+      P.step("the Buyers & sellers entry follows a character picked in Filters")
       section(P, page, "overview")
       local function view() return P.db(), A.UI.Range(), A.UI.state.char, time(), A.UI.Extra() end
       local function buyers() return tostring(A.StatsMore.Buyers(view()).distinct) end
-      local function best() -- the duration with the best sale rate over enough postings (StatsMore.ByDuration .best)
-        local b = A.StatsMore.ByDuration(view()).best
-        return b and A.L["%sh"]:format(b.hours) or "-"
-      end
       local differs = false
       for _, range in ipairs(A.Market.RANGES) do
         if range.key == "7d" or range.key == "all" then
@@ -547,7 +569,6 @@ return {
             P.choose(P.view().filters, char)
             P.eq(page.section, "overview", "picking a character keeps Overview open")
             P.eq(plain(page.rows.buyers.head:GetText()), buyers(), "the Buyers entry counts " .. char .. "'s buyers")
-            P.eq(plain(page.rows.durations.head:GetText()), best(), "the Durations entry is " .. char .. "'s best duration")
             differs = differs or buyers() ~= allBuyers
           end
           P.choose(P.view().filters, A.L["All characters"])

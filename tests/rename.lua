@@ -1,19 +1,16 @@
--- Tests for Core/Rename.lua (FAL-571, FAL-578): the saved data keeps its AHLEDGER_ names, a save a test build wrote under
--- FAL_* moves back to them, the old global still reaches the API, and keys bound to the old binding commands move to the
--- new ones. Loaded by tests/run.lua. The rename script skips this file: it names the old saved variables on purpose.
+-- Tests for the rename to Auctionator Goblin (AGB-709): a player's save under the old addon's names (AHLEDGER_*, written
+-- to ForeverAuctionatorLedger.lua) moves to AGB_* at the first login, the stub folder carries it, key bindings move
+-- to the new commands, and no old global is kept (clean cut). Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
-  local R = A.Rename
   local VERSION = A.DB.VERSION
 
   local function sale(id, gross)
     return { id = id, item = "Tin Ore", itemID = 2771, qty = 1, gross = gross, cut = 5, char = "Hero-Normal",
       house = "Normal-Alliance", ah = "faction", t = NOW - 3600 }
   end
-  local function oldSave(gross)
-    return { version = VERSION, nextId = 2, sales = { sale(1, gross) }, settings = { skin = "stone" } }
-  end
   local function clear()
-    FAL_DB, FAL_META, FAL_BAK, AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK = nil, nil, nil, nil, nil, nil
+    AGB_DB, AGB_META, AGB_BAK = nil, nil, nil
+    AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK = nil, nil, nil
   end
   -- The client's load: the saved variables are set, then ADDON_LOADED fires (installers left out: they ran at boot).
   local function load()
@@ -22,111 +19,179 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("ADDON_LOADED", A.name)
     A.installers = installers
   end
+  local function tocOf(path)
+    local f = assert(io.open(path))
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
 
-  -- ## a save from 0.1.6.1: it loads as it is, under the same names, and no FAL_* is made
+  -- ## the .toc files
+  local toc = tocOf("AuctionatorGoblin/AuctionatorGoblin.toc")
+  eq(toc:match("\n## SavedVariables: ([^\r\n]*)"), "AGB_DB, AGB_META, AGB_BAK", "the main .toc lists the AGB_ saves only")
+  eq(toc:match("\n## OptionalDeps: ([^\r\n]*)"):find("ForeverAuctionatorLedger", 1, true) ~= nil, true,
+    "the stub is an optional dependency, so it loads first and its saves are set")
+  local files = {}
+  for line in toc:gmatch("[^\r\n]+") do local f = line:match("^(Source/.-%.lua)%s*$"); if f then files[#files + 1] = f end end
+  eq(files[1], "Source/Core/Init.lua", "Init.lua loads first")
+  eq(files[2], "Source/Core/Rename.lua", "Rename.lua loads right after it, before DB.Init runs at ADDON_LOADED")
+  local stub = tocOf("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc")
+  eq(stub:match("\n## SavedVariables: ([^\r\n]*)"), "AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK",
+    "the stub lists exactly the old saves")
+  eq(stub:match("\n## Interface: ([^\r\n]*)"), toc:match("\n## Interface: ([^\r\n]*)"), "same Interface as the main .toc")
+  local code = false
+  for line in stub:gmatch("[^\r\n]+") do if not line:match("^#") and line:match("%S") then code = true end end
+  eq(code, false, "the stub .toc lists no code files")
+
+  -- ## a save from the old addon moves to the new names: the same tables, the old names emptied
   clear()
-  AHLEDGER_DB = oldSave(700)
+  AHLEDGER_DB = { version = VERSION, nextId = 2, sales = { sale(1, 700) }, settings = { skin = "stone" } }
   AHLEDGER_META = { t = NOW - 7200, counts = { total = 1, sales = 1 }, version = VERSION }
   AHLEDGER_BAK = { prev = { t = NOW - 7200, reason = "login", counts = { total = 1 }, data = { sales = { sale(1, 650) } } } }
-  local oldDB = AHLEDGER_DB
-  eq(R.Saves(), false, "nothing to move")
+  local oldDB, oldMeta, oldBak = AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
   load()
   eq(A.DB.ready, true, "the ledger is ready")
-  eq(A.DB.Get(), oldDB, "it runs on the loaded AHLEDGER_DB itself, no copy (the file holds the data once)")
-  eq(AHLEDGER_DB.sales[1].gross, 700, "with its sale")
-  eq(AHLEDGER_DB.settings.skin, "stone", "and the settings")
-  eq(FAL_DB == nil and FAL_META == nil and FAL_BAK == nil, true, "no FAL_* is made")
+  eq(AGB_DB, oldDB, "AGB_DB is the old table itself, no copy")
+  eq(A.DB.Get(), oldDB, "and the ledger runs on it")
+  eq(AGB_BAK, oldBak, "AGB_BAK is the old backup table")
+  eq(AGB_META ~= nil and AGB_META ~= oldMeta, true, "AGB_META is written by DB.Init as ever") -- DB.Init replaces the meta table
+  eq(AGB_DB.sales[1].gross, 700, "with its sale")
+  eq(AGB_DB.settings.skin, "stone", "and the settings")
+  eq(AHLEDGER_DB == nil and AHLEDGER_META == nil and AHLEDGER_BAK == nil, true,
+    "the old names are nil, so the stub's save file is written empty (the data is stored once)")
 
-  -- ## a save from a test build of next: FAL_* is newer than the AHLEDGER_* it left behind, and moves back
-  clear()
-  AHLEDGER_DB = oldSave(100)
-  FAL_DB = oldSave(300)
-  FAL_META = { t = NOW - 600, counts = { total = 1, sales = 1 }, version = VERSION }
-  FAL_BAK = { prev = { t = NOW - 600, reason = "login", counts = { total = 1 }, data = { sales = { sale(1, 300) } } } }
-  local testDB, testBak = FAL_DB, FAL_BAK
+  -- ## the move runs once: a second load with the old names empty changes nothing
+  local before = AGB_DB
   load()
-  eq(A.DB.Get(), testDB, "it runs on the test build's data")
-  eq(AHLEDGER_DB, testDB, "now under AHLEDGER_DB")
-  eq(AHLEDGER_DB.sales[1].gross, 300, "with the newer sale, not the frozen copy's")
-  eq(AHLEDGER_BAK, testBak, "the backup moved too")
-  eq(FAL_DB == nil and FAL_META == nil and FAL_BAK == nil, true, "FAL_* is cleared, so the file holds the data once")
-  local db = AHLEDGER_DB
-  load()
-  eq(AHLEDGER_DB, db, "the next login keeps it")
+  eq(AGB_DB, before, "the next login keeps the AGB_ save")
 
-  -- ## neither (a new install): an empty ledger under AHLEDGER_DB
+  -- ## existing AGB_* data is never overwritten
   clear()
-  load()
-  eq(A.DB.ready and type(AHLEDGER_DB) == "table" and #AHLEDGER_DB.sales, 0, "an empty ledger")
-  eq(FAL_DB, nil, "no FAL_DB is made")
+  AGB_DB = { version = VERSION, nextId = 2, sales = { sale(1, 111) } }
+  AGB_META = { t = NOW - 100, counts = { total = 1, sales = 1 }, version = VERSION }
+  AHLEDGER_DB = { version = VERSION, nextId = 2, sales = { sale(1, 999) } }
+  local keepDB, oldOnly = AGB_DB, AHLEDGER_DB
+  eq(A.Rename.Saves(), false, "nothing moves when both hold records")
+  eq(AGB_DB, keepDB, "AGB_DB is untouched")
+  eq(AGB_DB.sales[1].gross, 111, "with its own sale")
+  eq(AHLEDGER_DB, oldOnly, "the old one is left as loaded")
+  -- and the player is told once where the old records are
+  local realPrint, said = A.Print, {}
+  A.Print = function(...) said[#said + 1] = table.concat({ ... }, " ") end
+  load(); A.Rename.OnLogin()
+  eq(#said == 1 and said[1]:find("SavedVariables\\ForeverAuctionatorLedger.lua", 1, true) ~= nil, true, "told where they are")
+  load(); A.Rename.OnLogin()
+  eq(#said, 1, "once per save")
+  eq(AGB_DB.sales[1].gross == 111 and AHLEDGER_DB == oldOnly, true, "a login changes neither")
+  A.Print = realPrint
 
-  -- ## a blank load in a test build: FAL_BAK restores, the older AHLEDGER_DB never comes back
+  -- ## a login without the stub (its folder off or not copied) made an empty AGB save: the old records still move after it
   clear()
-  AHLEDGER_DB = oldSave(100)
-  FAL_META = { t = NOW - 600, counts = { total = 1, sales = 1 }, version = VERSION }
-  FAL_BAK = { prev = { t = NOW - 600, reason = "login", counts = { total = 1, sales = 1 },
-    data = { version = VERSION, sales = { sale(1, 500) } } } }
-  eq(R.Saves(), true, "the test build's meta and backup move")
-  eq(AHLEDGER_DB, nil, "the blank FAL_DB replaces the older copy")
   load()
-  eq(AHLEDGER_DB.sales[1] and AHLEDGER_DB.sales[1].gross, 500, "the backup of the test build's save is restored")
+  eq(#AGB_DB.sales, 0, "the login without the stub starts empty")
+  AHLEDGER_DB = { version = VERSION, nextId = 2, sales = { sale(1, 700) } }
+  AHLEDGER_META = { t = NOW - 7200, counts = { total = 1, sales = 1 }, version = VERSION }
+  oldDB = AHLEDGER_DB
+  load()
+  eq(AGB_DB, oldDB, "with the stub back, the old records are the ledger")
+  eq(AGB_META.counts.total, 1, "and counted")
+  eq(AHLEDGER_DB == nil and AHLEDGER_META == nil, true, "the old names are nil")
+
+  -- ## AGB records that are only in a backup or lost in a blank load are not replaced
+  clear()
+  AGB_DB = { version = VERSION, sales = {} }
+  AGB_BAK = { safety = { t = NOW, data = { sales = { sale(1, 222) } } } }
+  AHLEDGER_DB = { version = VERSION, sales = { sale(1, 999) } }
+  eq(A.Rename.Saves(), false, "a backup with records blocks the move")
+  eq(AGB_BAK.safety.data.sales[1].gross, 222, "and stays")
+  clear()
+  AGB_META = { t = NOW, counts = { total = 5 }, version = VERSION }
+  AHLEDGER_DB = { version = VERSION, sales = { sale(1, 999) } }
+  eq(A.Rename.Saves(), false, "so does a blank load the meta knows held records")
+  -- an old save without records replaces nothing
+  clear()
+  AGB_DB = { version = VERSION, sales = {}, settings = { skin = "stone" } }
+  AHLEDGER_DB = { version = VERSION, sales = {} }
+  eq(A.Rename.Saves(), false, "no old records: nothing to move")
+  eq(AGB_DB.settings.skin, "stone", "the settings made since stay")
+
+  -- ## a new install: an empty ledger under AGB_DB
+  clear()
+  load()
+  eq(A.DB.ready and type(AGB_DB) == "table" and #AGB_DB.sales, 0, "an empty ledger")
+  eq(AHLEDGER_DB == nil and AHLEDGER_META == nil and AHLEDGER_BAK == nil, true, "no old save is made")
   A.DB.notice = nil
   clear()
   fresh()
 
-  -- ## the old global: the same table, so addons and macros using AHLedger.API keep working
-  eq(AHLedger, FAL, "AHLedger is FAL")
-  eq(AHLedger.API and AHLedger.API.v1, FAL.API.v1, "AHLedger.API.v1 is the API")
-
-  -- ## the old binding functions /run macros call: each runs the new one, looked up when called
-  local real, got = {}, {}
-  for _, n in ipairs({ "ToggleWindow", "ToggleHelper", "SnipeScan", "SnipeBuy", "MassBuy" }) do
-    real[n] = _G["FAL_" .. n]
-    _G["FAL_" .. n] = function(...) got[#got + 1] = { n, ... }; return n end
-    eq(_G["AHLedger_" .. n]("services"), n, "AHLedger_" .. n .. " returns what FAL_" .. n .. " returns")
-    _G["FAL_" .. n] = real[n]
+  -- ## key bindings: every key on an old command moves to its new one, out of combat
+  local keys, saved, combat, setCalls = {}, 0, false, 0
+  local realGet, realSet, realSave, realSets, realCombat = GetBindingKey, SetBinding, SaveBindings, GetCurrentBindingSet,
+    InCombatLockdown
+  function GetBindingKey(cmd) local k = keys[cmd]; if k then return unpack(k) end end
+  function SetBinding(key, cmd)
+    setCalls = setCalls + 1
+    for c, ks in pairs(keys) do for i = #ks, 1, -1 do if ks[i] == key then table.remove(ks, i) end end end
+    if cmd then keys[cmd] = keys[cmd] or {}; table.insert(keys[cmd], key) end
+    return true
   end
-  eq(#got, 5, "every old function called its new one once")
-  eq(got[2][1] .. ":" .. tostring(got[2][2]), "ToggleHelper:services", "the argument reaches the new function")
+  function SaveBindings() saved = saved + 1 end
+  function GetCurrentBindingSet() return 1 end
+  function InCombatLockdown() return combat end
 
-  -- ## key bindings
-  local saved = { GetBindingKey = GetBindingKey, SetBinding = SetBinding, SaveBindings = SaveBindings,
-    GetCurrentBindingSet = GetCurrentBindingSet, InCombatLockdown = InCombatLockdown }
-  local bound, saves, combat = {}, {}, false
-  GetBindingKey = function(cmd)
-    local keys = {}
-    for k, c in pairs(bound) do if c == cmd then keys[#keys + 1] = k end end
-    table.sort(keys)
-    return unpack(keys)
+  local expected = {
+    FAL_TOGGLE = "AGB_TOGGLE", FAL_SNIPE_SCAN = "AGB_SNIPE_SCAN", FAL_SNIPE_BUY = "AGB_SNIPE_BUY",
+    FAL_MASS_BUY = "AGB_MASS_BUY", ["CLICK FALDEButton:LeftButton"] = "CLICK AGBDEButton:LeftButton",
+    FAL_HELPER_DISENCHANTING = "AGB_HELPER_DISENCHANTING", FAL_HELPER_SERVICES = "AGB_HELPER_SERVICES",
+  }
+  local n = 0
+  for old, new in pairs(expected) do
+    n = n + 1
+    keys[old] = { "CTRL-" .. n, "ALT-" .. n }
   end
-  SetBinding = function(key, cmd) bound[key] = cmd; return true end
-  SaveBindings = function(set) saves[#saves + 1] = set end
-  GetCurrentBindingSet = function() return 2 end
-  InCombatLockdown = function() return combat end
-
-  bound = { ["CTRL-L"] = "AHLEDGER_TOGGLE", F5 = "AHLEDGER_TOGGLE", ["SHIFT-D"] = "CLICK AHLedgerDEButton:LeftButton",
-    F6 = "FAL_SNIPE_SCAN", F7 = "AHLEDGER_HELPER_SERVICES", F8 = "TOGGLEBACKPACK" }
+  keys.AGB_TOGGLE = { "SHIFT-T" } -- a key already on a new command stays
   combat = true
-  R.OnLogin()
-  eq(bound.F5, "AHLEDGER_TOGGLE", "in combat at login nothing moves")
-  eq(#saves, 0, "and nothing is saved")
+  A.Rename.OnLogin()
+  eq(setCalls, 0, "nothing moves in combat")
+  eq(saved, 0, "and nothing is saved")
   combat = false
-  R.OnRegen()
-  eq(bound["CTRL-L"], "FAL_TOGGLE", "leaving combat moves the toggle's first key")
-  eq(bound.F5, "FAL_TOGGLE", "and its second")
-  eq(bound["SHIFT-D"], "CLICK FALDEButton:LeftButton", "Disenchant next clicks the renamed button")
-  eq(bound.F7, "FAL_HELPER_SERVICES", "a helper key moves")
-  eq(bound.F6, "FAL_SNIPE_SCAN", "a key already on a new command stays")
-  eq(bound.F8, "TOGGLEBACKPACK", "the game's own keys are untouched")
-  eq(select("#", GetBindingKey("AHLEDGER_TOGGLE")), 0, "no key is left on an old command")
-  eq(#saves == 1 and saves[1], 2, "saved once, in the binding set in use")
-  R.OnRegen()
-  R.OnLogin()
-  eq(#saves, 1, "the next login has nothing to move and saves nothing")
+  A.Rename.OnRegen()
+  n = 0
+  for old, new in pairs(expected) do
+    n = n + 1
+    eq(keys[old] and #keys[old] or 0, 0, old .. " has no key left")
+    local has = {}
+    for _, k in ipairs(keys[new] or {}) do has[k] = true end
+    eq(has["CTRL-" .. n] and has["ALT-" .. n], true, new .. " got both keys")
+  end
+  eq(#keys.AGB_TOGGLE, 3, "AGB_TOGGLE keeps its own key and gains the old ones")
+  eq(saved, 1, "the binding set is saved once")
+  A.Rename.OnRegen()
+  eq(saved, 1, "regen after the move does nothing more")
+  A.Rename.OnLogin()
+  eq(saved, 1, "a later login with nothing to move saves nothing")
+  GetBindingKey, SetBinding, SaveBindings, GetCurrentBindingSet, InCombatLockdown = realGet, realSet, realSave, realSets,
+    realCombat
 
-  GetBindingKey = function() error("no bindings yet") end
-  eq(R.Bindings(), true, "a lookup that raises moves nothing, without an error")
-  SaveBindings = nil
-  eq(R.Bindings(), true, "a client without the binding API: nothing to do")
-  for k, v in pairs(saved) do _G[k] = v end
+  -- ## the Bindings.xml files: the main one declares AGB commands only, the stub the old ones, hidden, calling the AGB functions
+  local x = tocOf("AuctionatorGoblin/Bindings.xml")
+  eq(x:find("FAL", 1, true) == nil and x:find("AHLEDGER", 1, true) == nil and x:find("hidden", 1, true) == nil, true,
+    "the main Bindings.xml has only AGB commands")
+  local sx = tocOf("ForeverAuctionatorLedger/Bindings.xml")
+  local count = 0
+  for name, body in sx:gmatch('<Binding name="([^"]+)" hidden="true" category="ADDONS">([^<]*)</Binding>') do
+    count = count + 1
+    eq(expected[name] ~= nil, true, name .. " is an old command")
+    eq(body:find("FAL_", 1, true) == nil, true, name .. " does not call an old function")
+  end
+  eq(count, 7, "the stub declares the seven old commands, hidden")
+  eq(sx:find("AGB_ToggleWindow()", 1, true) ~= nil and sx:find('AGB_ToggleHelper("services")', 1, true) ~= nil, true,
+    "their bodies call the AGB functions")
+
+  -- ## clean cut: no old global, no old function
+  for _, g in ipairs({ "FAL", "AHLedger", "FAL_ToggleWindow", "FAL_ToggleHelper", "FAL_SnipeScan", "FAL_SnipeBuy",
+    "FAL_MassBuy", "AHLedger_ToggleWindow" }) do
+    eq(rawget(_G, g), nil, g .. " is gone")
+  end
+  eq(AGB.API and AGB.API.v1 and AGB.API.v1.GetVersion(), 1, "AGB.API.v1 is the API")
 end

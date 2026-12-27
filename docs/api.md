@@ -1,8 +1,8 @@
-# FAL.API.v1
+# AGB.API.v1
 
-Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `FAL.API.v1` (check `FAL and FAL.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc). Agents writing such an addon have the skill [skills/fal-api/SKILL.md](../skills/fal-api/SKILL.md), which installs into Claude Code, Codex and other agents ([CONTRIBUTING.md, Installing fal-api](../CONTRIBUTING.md#installing-fal-api)); a change here goes into it too.
+Public API of Auctionator Goblin for other addons. Everything lives on the global table `AGB.API.v1` (check `AGB and AGB.API` first; add `## OptionalDeps: AuctionatorGoblin` to your toc). Agents writing such an addon have the skill [skills/agb-api/SKILL.md](../skills/agb-api/SKILL.md), which installs into Claude Code, Codex and other agents ([CONTRIBUTING.md, Installing agb-api](../CONTRIBUTING.md#installing-agb-api)); a change here goes into it too.
 
-The global was called `AHLedger` up to 0.1.6.1 (FAL-571). From 0.1.7 it is `FAL`, and through 0.1.7 `AHLedger` stays as another name for the same table, so addons, WeakAuras and macros written against `AHLedger.API.v1` keep working; it is gone in 0.1.8. Look the table up as `FAL or AHLedger` to work with a Ledger from before 0.1.7 too (FAL-571).
+The global was called `AHLedger` up to 0.1.6.1 (AGB-571), `FAL` in 0.1.7 (which also kept `AHLedger` as another name for the same table; 0.2.0 removed it, AGB-574), and is `AGB` from the rename to Auctionator Goblin (AGB-709), with no alias for `FAL`: addons, WeakAuras and macros use `AGB`. Look the table up as `AGB or FAL or AHLedger` only to work with a Ledger from before the rename too. <!-- rename-agb: keep -->
 
 Rules:
 - Calls never raise on ordinary values (a secret value passed as `item` can: check `issecretvalue` first). Before the database is ready (or for an item without records) they return `nil`.
@@ -24,7 +24,7 @@ Rules:
 | `GetCostBasis(item)` | `copperPerUnit, source` where source is `"override"`, `"purchases"` or `"crafted"`, or `nil` |
 | `GetProfitPerUnit(item, period)` | `copper, percentOfCost`: average sell price minus AH cut per unit minus cost basis, or `nil` when cost or sales are unknown |
 | `GetPostHint(item)` | `{ price, low, high, n, hours, posted = { n, price, low, high }, atOrBelow = { rate, units }, above = { rate, units }, chance, horizon, confidence }` from the last 90 days: median unit sell price of the last 15 sales, the range, median hours from posting to sale, and the sale rate (sold / (sold + expired)) of postings at or below / above that price; `chance` is the item's sell chance within `horizon` hours (24), the one the tooltip shows (`nil` while the item has no data yet: nothing of yours posted and no scan of it); `posted` is the unit-price history of your postings, imported Auctionator posts included (they have no outcome, so they never enter the rates); `nil` without sales |
-| `GetMarketValue(item)` | `copper, { source, days, volatility, volume }`: median of the daily closes of the last 14 days (own price candles, else Auctionator's daily low); `source` is `"median"`, or `"current"` / `"thin"` when there are fewer than 3 days of data (Auctionator's current price, then what exists); `volatility` is the median absolute deviation as a percent of the value, `volume` the median listed quantity per day (each `nil` when unknown); `nil` without any price |
+| `GetMarketValue(item)` | `copper, { source, days, volatility, volume }`: median of the daily closes of the last 14 days (own price candles, else Auctionator's daily low), or of the latest days after a price step (the latest 3 all under 60% of that median with 5+ listed each day, or all over 1.67x it); `source` is `"median"`, or `"current"` / `"thin"` when there are fewer than 3 days of data (Auctionator's current price, then what exists); `volatility` is the median absolute deviation as a percent of the value, `volume` the median listed quantity per day (each `nil` when unknown); `nil` without any price |
 | `GetTotals(period)` | `{ gross, cut, depositPaid, depositLost, cancelFees, spent, net, soldQty, saleRate }` for the account |
 
 `GetItemStats` fields (each `nil` when unknown): `soldQty`, `gross`, `cut`, `avgSell`, `minSell`, `maxSell`, `expired`, `cancelled`, `depositLost`, `saleRate`, `boughtQty`, `spent`, `avgBuy`, `lastSoldT`, `lastSoldUnit`, `lastBoughtT`, `lastBoughtUnit`, `cost`, `costSource`, `profitPerUnit`, `profitPct`, `sellChance` (0..1 within 24 h; `nil` while the item has no data yet), `confidence`, `sellThrough`, `lostDepositRate`, `stopPosting` (reason text over the last 30 days). `saleRate` and `sellThrough` are units sold / (sold + expired).
@@ -34,7 +34,7 @@ Cost basis, first match wins: the user's manual override, the weighted average o
 ## Example
 
 ```lua
-local ledger = FAL or AHLedger -- AHLedger: a Ledger from before 0.1.7 (FAL-571)
+local ledger = AGB or FAL or AHLedger -- FAL, AHLedger: a Ledger from before the rename (AGB-709) -- rename-agb: keep
 local api = ledger and ledger.API and ledger.API.v1
 if api then
   local unit, when = api.GetLastSold(itemID)
@@ -44,8 +44,8 @@ end
 
 ## Data archive
 
-Records older than N months (Settings > Your data > Export, import and backups > Archive, or `/fal archive <months>`) move from the live lists into `AHLEDGER_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/fal archive restore` moves everything back. Open and pending postings are never archived. Other-activity records (`AHLEDGER_DB.other`, quests, loot, mail, trades) archive and restore the same way; they are not part of the public API or of any AH total.
+Records older than N months (Settings > Your data > Export, import and backups > Archive, or `/agb archive <months>`) move from the live lists into `AGB_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/agb archive restore` moves everything back. Open and pending postings are never archived. Other-activity records (`AGB_DB.other`, quests, loot, mail, trades) archive and restore the same way; they are not part of the public API or of any AH total.
 
 ## Internal: Sniper engine
 
-`FAL.Sniper` (Source/Ledger/Sniper.lua) is not part of `FAL.API.v1`; the Sniper page calls it. The header comment of the file lists the signatures. Rules: one `Step()` per click issues at most one search, results arrive through AH events; `Buy()` and `Confirm()` also need a click; every action returns `false, reason` while the Auction House is closed; the snipe list is `AHLEDGER_DB.sniper`; market value comes from `SetValueProvider`, else `Market.MarketValue`, else Auctionator's current price.
+`AGB.Sniper` (Source/Ledger/Sniper.lua) is not part of `AGB.API.v1`; the Sniper page calls it. The header comment of the file lists the signatures. Rules: one `Step()` per click issues at most one search, results arrive through AH events; `Buy()` and `Confirm()` also need a click; every action returns `false, reason` while the Auction House is closed; the snipe list is `AGB_DB.sniper`; market value comes from `SetValueProvider`, else `Market.MarketValue`, else Auctionator's current price.

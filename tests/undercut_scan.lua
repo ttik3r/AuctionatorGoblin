@@ -1,4 +1,4 @@
--- Tests for Source/Ledger/UndercutScan.lua (FAL-474). Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+-- Tests for Source/Ledger/UndercutScan.lua (AGB-474). Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local US = A.UndercutScan
   local savedAH, savedEnum, savedGetTime = C_AuctionHouse, Enum, GetTime
@@ -69,6 +69,12 @@ return function(A, eq, fresh, NOW)
   eq(US.Status().done, true, "the last answer ends the scan"); eq(US.Status().running, false, "not running once done")
   -- a repost is judged against what the scan saw
   eq(US.Verdict({ itemID = 200, ilvl = 40, suffix = 9, unit = 14000 }).status, "lowest", "a cheaper repost is lowest")
+  -- Matched (AGB-659): nobody cheaper, other sellers at the very same price; it is never the one to cancel
+  local tie = { auctionID = 6, itemID = 200, ilvl = 40, suffix = 9, unit = 15000, qty = 1, buyout = 15000 }
+  v = US.Verdict(tie)
+  eq(v.status, "matched", "tied at the lowest is matched"); eq(v.tied, 4, "the other sellers' units at that price")
+  eq(v.ahead, 0, "matched: none ahead"); eq(v.cheapest, 15000, "matched: the cheapest is its own price")
+  eq(US.CancelTarget({ tie }), nil, "a matched auction is never the one Cancel undercut picks")
 
   -- Cancel undercut: the largest undercut first, one per press, never an auction with a bid or one the client refuses
   owned = { liveOf(whale), liveOf(whale2), liveOf(boots) }
@@ -140,6 +146,10 @@ return function(A, eq, fresh, NOW)
     { unitPrice = 100, quantity = 50, numOwnerItems = 0 } }
   A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 400)
   v = US.Verdict(herb); eq(v.status, "undercut", "commodity undercut"); eq(v.ahead, 6, "own units left out"); eq(v.under, 5, "cheapest other unit")
+  herb.unit = 95
+  v = US.Verdict(herb); eq(v.status, "matched", "commodity tie is matched"); eq(v.tied, 6, "matched: own units at that price left out")
+  herb.unit = 90
+  eq(US.Verdict(herb).status, "lowest", "only own units at that price: lowest")
 
   -- results of another search are not ours
   reset(); open()
@@ -171,7 +181,7 @@ return function(A, eq, fresh, NOW)
   close()
   eq(US.Status().running, false, "closed: not running"); eq(US.Verdict(boots).status, "undercut", "closed: verdicts kept")
 
-  -- Leave it up (FAL-564): a skipped row is passed over until the next scan; with settings.cancelSkipsLeave on, so is every row
+  -- Leave it up (AGB-564): a skipped row is passed over until the next scan; with settings.cancelSkipsLeave on, so is every row
   -- whose advice says to leave it up; off (the default), advice changes nothing
   reset(); open()
   local function twin(id) return { auctionID = id, itemID = 100, ilvl = 30, suffix = 7, unit = 60000, qty = 1, buyout = 60000 } end

@@ -58,7 +58,7 @@ return {
   {
     name = "cancel-fee-after-buy",
     title = "Buying right after a cancel is not another cancel fee, and an older save is cleaned at login",
-    covers = { "fal-305-cancel-fee" },
+    covers = { "agb-305-cancel-fee" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = true },
     phases = {
@@ -76,7 +76,7 @@ return {
         local function buyLinen(last)
           P.ah(true)
           local panel = A.UI.AHPanelFrame()
-          for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
+          for _, tab in ipairs(panel.tabs) do if tab.key == "plan" then P.click(tab); break end end
           P.click(panel.scanBtn)
           P.wait(1)
           P.click(panel.open)
@@ -106,7 +106,7 @@ return {
         P.step("Put Linen Cloth on the Sniper's My list")
         P.ah(true)
         local panel = A.UI.AHPanelFrame()
-        for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
+        for _, tab in ipairs(panel.tabs) do if tab.key == "plan" then P.click(tab); break end end
         P.click(panel.open)
         P.open("snipe")
         P.click({ pattern = "^My list" })
@@ -254,7 +254,9 @@ return {
       local sold = rowsOf(P, P.view().pages.activity.frame, function(d) return d.kind == "sold" and d.itemName == "Runecloth" end)
       if P.expect(#sold == 1, "the sale is one visible row") then
         local tip = P.hover(sold[1]) or ""
-        P.expect(tip:find("Buyer: Mirelle", 1, true) and tip:find("AH cut", 1, true), "the sale tooltip shows the buyer and cut")
+        local function coins(c) return P.Ids.plain(P.A.Util.Coins(c, true)) end
+        P.expect(tip:find("Buyer  Mirelle", 1, true) and tip:find("AH cut  " .. coins(6000), 1, true)
+          and tip:find("Received  " .. coins(120150), 1, true), "the sale tooltip shows the buyer, the cut and the price with the deposit back", tip)
         P.unhover()
       end
       P.eq(#db.other, 0, "the sale's gold is not counted again as other gold")
@@ -266,7 +268,7 @@ return {
   {
     name = "late-sale-dated-at-auction-end",
     title = "A sale read from the mailbox days later is dated when the auction ended",
-    covers = { "fal-306-sale-time" },
+    covers = { "agb-306-sale-time" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -319,7 +321,7 @@ return {
   {
     name = "sales-find-their-auction",
     title = "A sale or expiry closes the auction with its price and quantity, an imported post included, and Activity shows it",
-    covers = { "fal-304-unlinked-sales" },
+    covers = { "agb-304-unlinked-sales" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     run = function(P)
@@ -402,14 +404,17 @@ return {
       if P.expect(#rows == 1, "the Runecloth sale is one row") then
         P.eq(rows[1].data.unit, 45000, "it shows the unit price of the stack that sold")
         local tip = P.hover(rows[1]) or ""
-        P.expect(tip:find("Buyer: Mirelle", 1, true), "its tooltip names the buyer", tip)
+        local function coins(c) return plain(A.Util.Coins(c, true)) end
+        P.expect(tip:find("Buyer  Mirelle", 1, true), "its tooltip names the buyer", tip)
+        P.expect(tip:find("Received  " .. coins(180200), 1, true) and tip:find("AH cut  " .. coins(9000), 1, true),
+          "and the price with the deposit back, and the cut", tip)
         P.unhover()
       end
       rows = rowsOf(P, pg.frame, function(d) return d.kind == "expired" and d.itemName == "Linen Cloth" end)
       if P.expect(#rows == 1, "the Linen Cloth expiry is one row") then
         local tip = P.hover(rows[1]) or ""
         local lost = plain(A.Util.Coins(300, true))
-        P.expect(tip:find("Deposit lost " .. lost, 1, true), "its tooltip says the deposit lost was " .. lost, tip)
+        P.expect(tip:find("Deposit lost  " .. lost, 1, true), "its tooltip says the deposit lost was " .. lost, tip)
         P.unhover()
       end
       P.expect(#rowsOf(P, pg.frame, function(d) return d.kind == "expired" and d.itemName == "Silk Cloth" end) == 1,
@@ -420,7 +425,7 @@ return {
   {
     name = "sales-relink-at-login",
     title = "An older ledger's sales and expiries that lost their auction find it again at the next login",
-    covers = { "fal-304-unlinked-sales" },
+    covers = { "agb-304-unlinked-sales" },
     features = { "Selling", "What gets counted", "Activity" },
     boot = { data = "empty", pro = false },
     phases = {
@@ -537,7 +542,7 @@ return {
         if P.expect(#linenRows == 1, "the Linen Cloth expiry is one row") then
           local tip = P.hover(linenRows[1]) or ""
           local lost = plain(A.Util.Coins(300, true))
-          P.expect(tip:find("Deposit lost " .. lost, 1, true), "its tooltip says the deposit lost was " .. lost, tip)
+          P.expect(tip:find("Deposit lost  " .. lost, 1, true), "its tooltip says the deposit lost was " .. lost, tip)
           P.unhover()
         end
         P.look("Activity after the relink")

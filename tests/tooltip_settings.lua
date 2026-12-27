@@ -1,4 +1,4 @@
--- Tests for FAL-511: Settings > Tooltips groups the lines by topic, gives each a help line, and shows Always as "On".
+-- Tests for AGB-511: Settings > Tooltips groups the lines by topic, gives each a help line, and shows Always as "On".
 -- Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local T = A.Tooltip
@@ -29,7 +29,7 @@ return function(A, eq, fresh, NOW)
     end
   end
   for _, g in ipairs(T.GROUPS or {}) do eq(used[g.key], true, "group " .. g.key .. " has a line") end
-  eq(#T.LINES, 37, "the 37 lines the page lists (a new line takes a group and a help line in T.LINES)")
+  eq(#T.LINES, 38, "the 38 lines the page lists (a new line takes a group and a help line in T.LINES)")
   for _, key in ipairs({ "sellThrough", "otherAH", "droppedBy", "disenchant" }) do eq(seen[key], true, key .. " is one of the lines") end
 
   -- ## Always is labelled On; the saved value stays "always"

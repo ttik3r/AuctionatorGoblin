@@ -51,7 +51,7 @@ return function(A, eq, fresh, NOW)
     [100] = { c = 50, n = 1 }, [101] = { c = 50, n = 1 }, [102] = { c = 50, n = 1 } }
   R = P.CompareDays(thin, 100)
   eq(R.ok, true, "3 days a side is enough"); near(R.closePct, -50, "close -50%"); eq(R.volumePct, nil, "no listed quantity, no volume: the scan count n is not volume")
-  -- FAL-628: a side with the listed quantity on fewer than MIN_DAYS days has no volume, however many scans it had
+  -- AGB-628: a side with the listed quantity on fewer than MIN_DAYS days has no volume, however many scans it had
   local mixed = candles(93, 99, function() return 1000 end, function() return 200 end)
   for d = 100, 106 do mixed[d] = { c = 1000, n = 4 } end
   R = P.CompareDays(mixed, 100)
@@ -76,10 +76,125 @@ return function(A, eq, fresh, NOW)
   fresh()
   local db = A.DB.Get()
   local marker = { id = "t", t = NOW, label = "T" }
-  local md = A.Market.DayOf(NOW)
+  local md = P.MarketDay(marker.t)
   db.candles = { ["13457"] = {} }
   for d = md - 7, md + 6 do db.candles["13457"][d] = { c = d < md and 200 or 300, n = 2 } end
   R = P.Compare(13457, marker, nil, db)
   eq(R.ok, true, "Compare reads db.candles"); near(R.closePct, 50, "Compare change")
   eq(P.Compare("999", marker, 7, db).ok, false, "unknown item has not enough data")
+
+  -- AGB-646: our scans are thin, so the compare falls back to Auctionator's daily history (its lowest price of each
+  -- day and the quantity listed), one source for both sides
+  local savedAuc = Auctionator
+  local function aucHistory(perKey)
+    Auctionator = { Constants = { SCAN_DAY_0 = A.Market.FALLBACK_DAY0 }, Database = { db = {}, GetPriceHistory = function(_, key)
+      local out = {}
+      for d, e in pairs(perKey[key] or {}) do out[#out + 1] = { rawDay = d, minSeen = e[1], maxSeen = e[1] + 5, available = e[2] } end
+      return out
+    end } }
+  end
+  local daily, flat = {}, {}
+  for d = md - 7, md + 6 do daily[d] = d < md and { 400, 20 } or { 600, 10 }; flat[d] = { 500, 10 } end
+  aucHistory({ ["2589"] = daily, ["13457"] = flat })
+  db.candles["2589"] = { [md - 1] = { c = 1, n = 1 }, [md] = { c = 9, n = 1 } }
+  R = P.Compare(2589, marker, nil, db)
+  eq(R.ok, true, "thin candles: Auctionator's daily history compares"); eq(R.source, "auctionator", "the source says so")
+  near(R.closePct, 50, "Auctionator's daily lows, not the two scans"); near(R.volumePct, -50, "its listed quantity is the volume")
+  eq(R.before.days, 7, "Auctionator's 7 days before")
+  R = P.Compare(13457, marker, nil, db)
+  eq(R.source, nil, "candles with enough days stay the source"); near(R.closePct, 50, "the candles' change, not Auctionator's 0%")
+  aucHistory({ ["2589"] = { [md - 1] = { 400, 1 }, [md] = { 600, 1 } } })
+  R = P.Compare(2589, marker, nil, db)
+  eq(R.ok, false, "both thin: not enough data"); eq(R.source, nil, "both thin: the candles' counts are shown")
+  Auctionator = nil
+  eq(P.Compare(2589, marker, nil, db).ok, false, "no Auctionator: not enough data, no error")
+  Auctionator = savedAuc
+
+  -- AGB-646: a marker with a time of day past its midnight (the raid unlock: 23:00 UTC is the afternoon or evening in
+  -- the Americas) leaves its part day out; the after side starts the next day
+  local eveT = A.Util.DayStart(NOW)
+  local evening = { id = "e", t = eveT, at = eveT + 15 * 3600, label = "E" }
+  eq(P.AfterStart(evening), A.Util.DayStart(eveT, 1), "an evening marker: the after side starts the next day")
+  eq(P.AfterStart({ id = "m", t = eveT, at = eveT }), eveT, "a marker at midnight: its own day")
+  eq(P.AfterStart({ id = "n", t = eveT }), eveT, "a marker without a time: its own day")
+  local md2 = P.MarketDay(eveT)
+  local spike = {}
+  for d = md2 - 6, md2 + 7 do spike[d] = { c = d < md2 and 200 or (d == md2 and 5000 or 300), n = 2 } end
+  db.candles["13457"] = spike
+  R = P.Compare(13457, evening, nil, db)
+  eq(R.after.days, 7, "the 7 full days after"); eq(R.before.days, 6, "the days before the marker day only")
+  near(R.after.close, 300, "the marker's part day is in neither side")
+  R = P.CompareDays(spike, md2, nil, nil, md2 + 1)
+  near(R.after.close, 300, "CompareDays: the after side from afterDay"); eq(R.before.days, 6, "CompareDays: the before side ends the day before the marker")
+
+  -- ## AGB-631: a marker typed in either order, with an error that says what to fix
+  local d1, t1, n1 = P.ParseEntry("2026-12-05 Raid release")
+  eq(d1, "2026-12-05", "date first: the day"); eq(t1, P.Midnight(2026, 12, 5), "date first: its midnight"); eq(n1, "Raid release", "date first: the name")
+  local d2, _, n2 = P.ParseEntry("  Raid release   2026-12-5 ")
+  eq(d2, "2026-12-05", "date last: the day, normalised"); eq(n2, "Raid release", "date last: the name, trimmed")
+  eq(select(3, P.ParseEntry("Faire - 2026-12-07")), "Faire", "a dash between name and date is not part of the name")
+  eq(select(3, P.ParseEntry("Raid 2026-12-05 opens")), "Raid opens", "a date in the middle leaves the words around it")
+  eq(select(2, P.ParseEntry("Raid release 12/05/2026")), "No date found: write it as 2026-12-05", "another date format: no date found")
+  eq(select(2, P.ParseEntry("Raid release")), "No date found: write it as 2026-12-05", "no date at all")
+  eq(select(2, P.ParseEntry("2026-02-30 Raid")), "2026-02-30 is not a real date", "an impossible date is named")
+  eq(select(2, P.ParseEntry("2026-13-01 Raid")), "2026-13-01 is not a real date", "month 13 is named")
+  eq(select(2, P.ParseEntry(" 2026-12-05  ")), "Add a name for the date", "a date without a name")
+  eq(P.ParseEntry("120261-12-05 x"), nil, "five digits are no year")
+
+  -- ## AGB-631: the default marker, the days begun and the window
+  local today = A.Util.DayStart(NOW)
+  local function mk(id, daysAgo) return { id = id, t = A.Util.DayStart(today, -daysAgo), label = id } end
+  eq(P.DaysIn(mk("t", 0), NOW), 1, "a marker today: its first day has begun")
+  eq(P.DaysIn(mk("p", 2), NOW), 3, "two days ago: three days begun")
+  eq(P.DaysIn(mk("old", 30), NOW), P.DAYS, "an old marker: capped at the window")
+  eq(P.DaysIn(mk("f", -3), NOW), 0, "a future marker: no day begun")
+  local old, ready, fresh2, future = mk("old", 20), mk("ready", 2), mk("fresh", 1), mk("future", -4)
+  eq(P.Default({ old, ready, fresh2, future }, NOW).id, "ready", "the latest marker with 3 days after it, not the newest")
+  eq(P.Default({ fresh2, future }, NOW).id, "fresh", "none has 3 days: the latest begun")
+  eq(P.Default({ future }, NOW).id, "future", "only a future marker: it")
+  eq(P.Default({}, NOW), nil, "no marker: none")
+  local w = P.Window(mk("w", 4), NOW)
+  eq(w.beforeFrom, A.Util.DayStart(today, -11), "before starts 7 days before the marker")
+  eq(w.beforeTo, A.Util.DayStart(today, -5), "before ends the day before the marker")
+  eq(w.afterFrom, A.Util.DayStart(today, -4), "after starts on the marker day")
+  eq(w.afterTo, A.Util.DayStart(today, 2), "after ends on its 7th day")
+  eq(w.days, 5, "5 of 7 days begun"); eq(w.startsIn, 0, "begun: starts in 0")
+  eq(P.Window(mk("f", -3), NOW).startsIn, 3, "a marker in 3 days starts in 3")
+  local eve = mk("eve", 4)
+  eve.at = eve.t + 23 * 3600
+  w = P.Window(eve, NOW)
+  eq(w.beforeTo, A.Util.DayStart(today, -5), "evening marker: before still ends the day before it")
+  eq(w.afterFrom, A.Util.DayStart(today, -3), "evening marker: after starts the next day")
+  eq(w.afterTo, A.Util.DayStart(today, 3), "evening marker: after ends 7 days on")
+  -- days begun and starts-in compare to a plain marker on the next day (Market days need not start at local midnight)
+  eq(w.days, P.DaysIn(mk("next", 3), NOW), "evening marker: its own day is not begun")
+  eq(w.days, P.Window(mk("p4", 4), NOW).days - 1, "evening marker: one day fewer than a plain marker that day")
+  local tonight = mk("tonight", 0)
+  tonight.at = tonight.t + 23 * 3600
+  eq(P.Window(tonight, NOW).startsIn, P.Window(mk("tomorrow", -1), NOW).startsIn, "an unlock tonight: the compare starts tomorrow")
+
+  -- ## AGB-631: the rows, biggest price move first, and where the items come from
+  fresh()
+  db = A.DB.Get()
+  local m0 = mk("m0", 10)
+  local md0 = P.MarketDay(m0.t)
+  db.candles = {}
+  local function series(id, before, after)
+    local c = {}
+    for d = md0 - 7, md0 + 6 do c[d] = { c = d < md0 and before or after, n = 2, a = 10 } end
+    db.candles[tostring(id)] = c
+  end
+  series(2589, 100, 110)  -- +10%
+  series(4306, 100, 60)   -- -40%
+  series(2592, 100, 125)  -- +25%
+  for _, id in ipairs({ 2589, 4306, 2592, 14047 }) do A.Market.TogglePin(db.settings, tostring(id), db, NOW) end
+  local rows, src = P.Rows(db, db.settings, NOW, m0)
+  local ids = {}
+  for _, r in ipairs(rows) do ids[#ids + 1] = r.itemID end
+  eq(src.pinned, true, "pinned items: the source is your watchlist")
+  eq(table.concat(ids, ","), "4306,2592,2589,14047", "biggest move first, whatever its sign; no data last")
+  eq(rows[4].R.ok, false, "the item without candles has not enough data")
+  for i = 1, 20 do A.Market.TogglePin(db.settings, tostring(30000 + i), db, NOW) end
+  rows, src = P.Rows(db, db.settings, NOW, m0)
+  eq(#rows, P.MAX_ITEMS, "the first 15 watched items are compared"); eq(src.total, 24, "the source counts every watched item")
 end

@@ -173,6 +173,28 @@ function Driver.new(ctx)
     if not c then P.emit("missing-control", "fail", "wheel " .. describe(target), "nothing to scroll: " .. describe(target)); return end
     act("wheel " .. tostring(delta) .. " on " .. describe(target), true, PG.wheel, c.x, PG.SH - c.y, delta)
   end
+  -- A window list (Lists.lua) draws only the rows its area holds. Turns the wheel from the top of the list to its end
+  -- and calls visit(row) once for each row as it comes whole into view (row.data is the row's data); visit returning
+  -- true stops there, with that row on screen. Returns that row, or nil.
+  function P.listRow(list, visit)
+    local sb, seen = list.scrollBox, {}
+    local function wheel(delta) -- false once the list goes no further
+      local at = sb:GetScrollPercentage()
+      P.wheel(list.frame, delta)
+      return sb:GetScrollPercentage() ~= at
+    end
+    while sb:GetScrollPercentage() > 0 and wheel(5) do end
+    repeat
+      local found
+      sb:ForEachFrame(function(row)
+        if not found and row.data and not seen[row.data] and row:GetTop() <= sb:GetTop() + 0.5 and row:GetBottom() >= sb:GetBottom() - 0.5 then
+          seen[row.data] = true
+          if visit(row) then found = row end
+        end
+      end)
+      if found then return found end
+    until not wheel(-1)
+  end
 
   -- Drags a frame by (dx, dy) screen pixels with the left button, in steps (a window move, a resize grip, a slider).
   function P.drag(target, dx, dy)
@@ -187,7 +209,7 @@ function Driver.new(ctx)
     end)
   end
 
-  -- ---------------------------------------------------------------- the Tooltip Editor (FAL-552)
+  -- ---------------------------------------------------------------- the Tooltip Editor (AGB-552)
   -- Opens it the way a player does: Settings > Tooltips > Tooltip Editor, then its button. Returns UI.TooltipEditor, or nil.
   function P.tipEditor()
     local TE = A.UI.TooltipEditor
@@ -206,7 +228,7 @@ function Driver.new(ctx)
     if not list then return end
     for _ = 1, 60 do
       local _, y = f:GetCenter()
-      if not y or (y > list:GetBottom() + 12 and y < list:GetTop() - 12) then break end
+      if not y or (y >= list:GetBottom() + 12 and y <= list:GetTop() - 12) then break end
       local range = list:GetVerticalScrollRange() or 0
       local at = list:GetVerticalScroll() or 0
       local to = math.max(0, math.min(range, at + (y < list:GetBottom() + 12 and 40 or -40)))
@@ -415,13 +437,13 @@ function Driver.new(ctx)
     if A.Mode.Pro() == (pro and true or false) then return end
     local view = P.view()
     if view and view.gob and view.gob:IsVisible() then P.click(view.gob)
-    else P.slash("/fal pro " .. (pro and "on" or "off")) end
+    else P.slash("/agb pro " .. (pro and "on" or "off")) end
     P.expect(A.Mode.Pro() == (pro and true or false), "the mode switch did not change the mode")
   end
   -- A page by its nav tab (clicked) or, without a tab, the slash command a player would type.
   function P.open(key)
     local view = P.view()
-    if not (P.window() and P.window():IsVisible()) then P.slash("/fal") view = P.view() end
+    if not (P.window() and P.window():IsVisible()) then P.slash("/agb") view = P.view() end
     if key == "settings" then
       if view.page ~= "settings" then P.click(view.gear) end
     elseif key == "help" then
@@ -431,7 +453,7 @@ function Driver.new(ctx)
     elseif view.tabs and view.tabs[key] and view.tabs[key]:IsVisible() then
       P.click(view.tabs[key])
     else
-      P.slash("/fal " .. (key == "helpers" and "services" or key)) -- the Services page keeps its internal key
+      P.slash("/agb " .. (key == "helpers" and "services" or key)) -- the Services page keeps its internal key
     end
   end
   -- A card of the Settings page, reached as a player does: its group's row, the card's tab, the page scrolled so the
@@ -525,7 +547,7 @@ function Driver.new(ctx)
     end)
   end
 
-  function P.db() return AHLEDGER_DB end
+  function P.db() return AGB_DB end
   function P.calls(name, from) return Guard.count(name, from) end
   function P.mark() return #Guard.calls end
 

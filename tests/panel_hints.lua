@@ -85,6 +85,13 @@ return function(A, eq, fresh, NOW)
   eq(rows[3].status, "unchecked", "no verdict is not checked"); eq(rows[3].itemID, 3, "not checked by time left")
   eq(rows[4].itemID, 6, "the later one last")
   eq(#PH.Undercuts(db, "Other-R", NOW, function() return nil end), 0, "another character has no snapshot and no postings")
+  -- a matched row (AGB-659) sorts after the undercut ones and before the lowest, keeps its tied units, gets no cancel advice
+  verdicts = { [1] = { status = "lowest", t = NOW }, [2] = { status = "matched", tied = 4, ahead = 0, cheapest = 1000, t = NOW },
+    [3] = { status = "undercut", under = 50, ahead = 1, cheapest = 650, t = NOW } }
+  rows = PH.Undercuts(db, char, NOW, function(r) return verdicts[r.itemID] end)
+  eq(rows[1].itemID .. rows[2].itemID .. rows[3].itemID, "321", "undercut, then matched, then lowest")
+  eq(rows[2].status, "matched", "matched status"); eq(rows[2].tied, 4, "matched: other sellers' units at its price")
+  eq(rows[2].advice, nil, "matched: no cancel advice"); eq(rows[2].depositLost, nil, "matched: no deposit a cancel loses")
 
   -- ## Without a snapshot: open postings, never checked (no variant to search)
   db.owned = {}
@@ -96,7 +103,7 @@ return function(A, eq, fresh, NOW)
   eq(#only, 1, "overdue posting left out"); eq(only[1].status, "unchecked", "a posting row is not checked")
   near(only[1].left, HOUR, "posting time left from its duration")
 
-  -- ## Cancel advice (FAL-564): a cancel loses the auction's deposit and the repost pays another; repost only when the
+  -- ## Cancel advice (AGB-564): a cancel loses the auction's deposit and the repost pays another; repost only when the
   -- expected gain over leaving it up beats both. The chance c of a unit first in the queue gives the market m = -ln(1 - c)
   -- units a day; left up, the auction waits behind the `ahead` cheaper units.
   local function inp(patch)

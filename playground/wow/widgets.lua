@@ -39,13 +39,13 @@ CreateFont = function(name) local f = { _isFont = true, size = 12, r = 1, g = 1,
 local function resolveFont(o) if type(o) == "string" then return _G[o] end return o end
 function FontString:SetFontObject(o) self._font = resolveFont(o); self._size, self._path = nil, nil; PG.touchLayout() end
 function FontString:GetFontObject() return self._font end
-function FontString:SetFont(path, size)
+function FontString:SetFont(path, size, flags)
   if not PG.fontFiles[path] then return false end
-  self._path, self._size = path, size; PG.touchLayout(); return true
+  self._path, self._size, self._flags = path, size, flags; PG.touchLayout(); return true
 end
 function FontString:GetFont()
   local f = self._font
-  return self._path or (f and f.path) or "Fonts\\FRIZQT__.TTF", self._size or (f and f.size) or 12, ""
+  return self._path or (f and f.path) or "Fonts\\FRIZQT__.TTF", self._size or (f and f.size) or 12, self._flags or ""
 end
 function FontString:SetText(t) if t == nil then t = "" end; t = tostring(t); if t ~= self._text then self._text = t; PG.touchLayout() end end
 function FontString:SetFormattedText(fmt, ...) self:SetText(string.format(fmt, ...)) end
@@ -78,7 +78,7 @@ function Texture:SetColorTexture(r, g, b, a) self._color = { r, g, b, a or 1 }; 
 function Texture:SetAtlas(name) self._atlas = name; self._file, self._color = nil, nil; PG.touch() end
 function Texture:GetAtlas() return self._atlas end
 -- A texture has one alpha: SetVertexColor's replaces what SetAlpha set and SetAlpha replaces the vertex colour's, so
--- SetAlpha(1) on a highlight tinted with alpha 0.06 is a solid highlight in the client (FAL-484). A colour texture
+-- SetAlpha(1) on a highlight tinted with alpha 0.06 is a solid highlight in the client (AGB-484). A colour texture
 -- keeps its own alpha apart.
 function Texture:SetVertexColor(r, g, b, a) self._vc = { r, g, b, a or 1 }; self._alpha = nil; PG.touch() end
 function Texture:SetAlpha(a)
@@ -605,6 +605,11 @@ end
 function Tooltip:SetBagItem(bag, slot)
   local item = C_Container.GetContainerItemInfo(bag, slot)
   if item and item.hyperlink then self:SetHyperlink(item.hyperlink) end
+end
+-- A merchant slot's item (the merchant window's item buttons): the link GetMerchantItemLink gives.
+function Tooltip:SetMerchantItem(slot)
+  local link = GetMerchantItemLink and GetMerchantItemLink(slot)
+  if link then self:SetHyperlink(link) end
 end
 -- A unit's tooltip: its name as the header; GetUnit gives the name and the unit token back.
 function Tooltip:SetInventoryItem(unit, slot)

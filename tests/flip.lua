@@ -425,16 +425,20 @@ return function(A, eq, fresh, NOW)
     F.Clear(); MB.Clear(); eq(F.View(100).held, 20, "reload: still held"); eq(F.View(100).cap, 0, "reload: the day is not offered again")
     local inv, me = A.Inventory, A.Util.Char()
     P.Held = real.held
-    local function mailbox(items) -- the inbox opens: empty until the client loads it
+    local function mailbox(items) -- the inbox opens: empty until the client loads it; items.total: with the mails not shown
       local n = 0
       local GI, GII = GetInboxNumItems, GetInboxItem
-      GetInboxNumItems = function() return n end
+      GetInboxNumItems = function() return n, n > 0 and items.total or n end
       GetInboxItem = function(i, j) if j == 1 and items[i] then return "x", items[i][1], nil, items[i][2] end end
       clock = clock + 60; A.Events.Dispatch("MAIL_SHOW")
       eq(F.View(100).held, items.before, "mailbox: not loaded yet")
       n = #items; A.Events.Dispatch("MAIL_INBOX_UPDATE"); A.Events.Dispatch("MAIL_INBOX_UPDATE"); A.Events.Dispatch("MAIL_CLOSED")
       GetInboxNumItems, GetInboxItem = GI, GII
     end
+    mailbox({ { 7, 1 }, { 8, 1 }, total = 3, before = 20 }); eq(F.View(100).held, 20, "mailbox: a mail not shown yet may hold them")
+    F.Clear(); eq(F.View(100).held, 20, "mailbox: the same after a reload")
+    mailbox({ { 100, 20 }, { 8, 1 }, total = 3, before = 20 }); eq(F.View(100).held, 20, "mailbox: shown, with more behind it: counted once")
+    inv.AddDue(AGB_DB, me, 100, 20, clock); inv.Set(AGB_DB, me, "mail", {}, clock)
     mailbox({ { 100, 20 }, before = 20 }); eq(F.View(100).held, 20, "mailbox: read, counted once")
     clock = clock + 60; inv.Set(AGB_DB, me, "mail", {}, clock); inv.Set(AGB_DB, me, "bags", { [100] = 20 }, clock)
     eq(F.View(100).held, 20, "taken: counted once")
@@ -446,6 +450,9 @@ return function(A, eq, fresh, NOW)
     end
     inv.Set(AGB_DB, me, "bags", { [100] = 30 }, clock); row(10); eq(F.View(100).held, 40, "bought on top of what you found: both")
     -- another character's mailbox does not hold them; an inbox never read forgets them once its mail is gone
+    inv.AddDue(AGB_DB, "Other-Realm", 100, 7, clock); eq(F.View(100).held, 47, "another character's purchase counts")
+    AGB_DB.settings.ignoredChars = { ["Other-Realm"] = true }; eq(F.View(100).held, 40, "an ignored character's does not")
+    AGB_DB.settings.ignoredChars = nil
     inv.MailRead(AGB_DB, "Other-Realm"); eq(F.View(100).held, 40, "another character's inbox: still waiting")
     eq(inv.Due(AGB_DB, 100, clock + 29 * 86400), 10, "29 days: waiting"); eq(inv.Due(AGB_DB, 100, clock + 30 * 86400), 0, "30 days: the mail is gone")
     P.Held = function() return 0 end

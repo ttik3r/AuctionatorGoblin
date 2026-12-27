@@ -914,6 +914,7 @@ function UI.CreateSniperPage(parent, ctx)
     return p
   end
   local function buyLabel(h)
+    if h.other then return nil end -- not at a price to buy at
     local p = pendingFor(h)
     if not p then return L["Buy"] end
     if p.status == "confirm" then return L["Confirm %d\195\151 @ %s"]:format(p.qty, U.Coins(p.unitPrice, true)) end
@@ -987,7 +988,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- Wheel over the results: up = Buy next, its confirm only after Sniper.WHEEL_PAUSE with no tick (the bar on
   -- the Confirm button fills over it); down only scrolls. Returns true when the tick was a buy action.
   function page:Wheel(delta)
-    if UI.Settings().sniperWheel ~= true then return false end
+    if UI.Settings().sniperWheel ~= true or self.folded.buy then return false end -- never buys a row the player folded away
     if not Sn.Ready() or delta <= 0 then Sn.WheelPress(delta); return false end
     local before = Sn.Pending()
     local top = (not before) and Sn.Queue()[1] or nil
@@ -1007,6 +1008,69 @@ function UI.CreateSniperPage(parent, ctx)
     return true
   end
 
+  -- ## The results' sections (AGB-713): Buy now is the hits; the rest of the scan folds under it
+  page.folded = { near = true, no = true, todo = true } -- what the player last chose, until a reload
+  local rlist
+  local function listed(fn) return function(h) return h.unitPrice and fn(h) or S.Color("-", "dim") end end
+  local function leftText(sec)
+    return sec < 60 and L["under a minute left"] or L["about %d min left"]:format(math.floor(sec / 60 + 0.5))
+  end
+  -- A row of a folded-away section: the listing nearest to its Buy at price, or the item alone.
+  local function otherRow(x, rank, section, clock)
+    local e = x.entry or x
+    local r = { itemID = e.itemID, why = x.why, other = section, rank = rank }
+    if e.best then
+      for k, v in pairs(e.best) do r[k] = v end
+      r.margin = r.unitPrice > 0 and r.estProfitUnit / r.unitPrice or 0
+      r.ageSec = math.max(0, clock - r.seenAt)
+    end
+    r.itemName = nameOf(e.itemID)
+    return r
+  end
+  -- The list's rows: the headers, and under each open one its rows. nil without a scan.
+  function page:SectionRows(hits, buy, sortValue)
+    local entries, live = Sn.Entries()
+    local X = A.SniperSections
+    local found = X.Build(entries, live, hits)
+    if not found then return nil end
+    local rows, others, clock, st = {}, {}, time(), Sn.Status()
+    local function add(key, title, n, parts, tip, list)
+      local folded = self.folded[key] == true
+      rows[#rows + 1] = { section = key, title = title, n = n, parts = parts, folded = folded, tip = tip or parts }
+      if folded then return end
+      if key ~= "buy" then
+        local out = {}
+        for i, x in ipairs(list) do out[i] = otherRow(x, i, key, clock); if out[i].unitPrice then others[#others + 1] = out[i] end end
+        list = Q.Sort(out, rlist.sortKey, rlist.sortAsc, sortValue)
+      end
+      for _, r in ipairs(list) do rows[#rows + 1] = r end
+    end
+    local parts, gain = {}, 0
+    for _, h in ipairs(hits) do if h.inBudget then gain = gain + h.estProfitUnit * h.units end end
+    if buy.picked > 0 then
+      parts = { L["%d within your budget"]:format(buy.picked), L["cost %s"]:format(U.CoinsShort(buy.spent)), L["profit %s"]:format(U.CoinsShort(math.floor(gain))) }
+    elseif #hits > 0 then parts = { L["none within your budget"] }
+    elseif st.running then parts = { L["none at your Buy at prices yet"] }
+    else parts = { L["none at your Buy at prices"] } end
+    add("buy", L["Buy now"], #hits, parts, #hits == 0 and { self.emptyWhy } or nil, hits)
+    if #found.near > 0 then add("near", L["Near your Buy at price"], #found.near, { L["up to %d%% over it"]:format(math.floor((A.Flip.NEAR - 1) * 100 + 0.5)) }, nil, found.near) end
+    if #found.no > 0 then
+      local why = {}
+      for i, r in ipairs(found.reasons) do why[i] = X.ReasonText(r.why, r.n) end
+      add("no", L["Not now"], #found.no, why, nil, found.no)
+    end
+    if #found.todo > 0 then
+      add("todo", L["Not scanned yet"], #found.todo, st.running and { st.left and leftText(st.left) or L["one item per press of Scan"] } or { L["the scan was stopped"] }, nil, found.todo)
+    end
+    return rows, others
+  end
+  function page:ScanProgress(st)
+    if not st.running then return nil end
+    local done = L["%d of %d scanned"]:format(st.index - (st.awaiting and 1 or 0), st.total)
+    if not st.pace then return { done = done, all = done } end
+    return { done = done, all = done .. DOT .. leftText(st.left) .. DOT .. L["%d a minute"]:format(math.max(1, math.floor(st.pace + 0.5))) }
+  end
+
   local function pctText(h)
     local good = h.unitPrice <= h.threshold
     return S.Color(string.format("%.0f%%", h.pctOfValue * 100), good and "green" or "orange")
@@ -1016,19 +1080,20 @@ function UI.CreateSniperPage(parent, ctx)
       text = function(h) return h.inBudget and S.Color(tostring(h.rank), "gold") or S.Color("-", "dim") end },
     { key = "itemName", title = L["Item"], weight = 26, firstAsc = true, kind = "item" },
     { key = "unitPrice", title = L["Unit price"], width = 78, align = "RIGHT", firstAsc = true,
-      text = function(h) return U.CoinsShort(h.unitPrice) end },
-    { key = "pctOfValue", title = L["% of value"], width = 78, drop = 3, align = "RIGHT", firstAsc = true, text = pctText },
+      text = listed(function(h) return U.CoinsShort(h.unitPrice) end) },
+    { key = "pctOfValue", title = L["% of value"], width = 78, drop = 3, align = "RIGHT", firstAsc = true, text = listed(pctText) },
     { key = "trustScore", title = L["Trust"], width = 78, drop = 2, align = "RIGHT", text = trustText },
-    { key = "qty", title = L["Qty"], width = 44, drop = 4, align = "RIGHT", text = function(h) return tostring(h.qty) end },
-    { key = "estProfitUnit", title = L["Profit / unit"], width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfitUnit) end },
+    { key = "qty", title = L["Qty"], width = 44, drop = 4, align = "RIGHT", text = listed(function(h) return tostring(h.qty) end) },
+    { key = "estProfitUnit", title = L["Profit / unit"], width = 84, align = "RIGHT", text = listed(function(h) return S.Signed(h.estProfitUnit) end) },
     { key = "margin", title = L["Margin"], width = 62, drop = 7, align = "RIGHT",
-      text = function(h) return S.Color(string.format("%+.0f%%", h.margin * 100), h.margin >= 0 and "green" or "red") end },
+      text = listed(function(h) return S.Color(string.format("%+.0f%%", h.margin * 100), h.margin >= 0 and "green" or "red") end) },
     { key = "ageSec", title = L["Age"], width = 66, drop = 8, align = "RIGHT", firstAsc = true,
       text = function(h) return h.ageSec and U.Ago(h.ageSec) or S.Color("-", "dim") end },
-    { key = "estProfit", title = L["Profit total"], width = 84, drop = 5, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
+    { key = "estProfit", title = L["Profit total"], width = 84, drop = 5, align = "RIGHT", text = listed(function(h) return S.Signed(h.estProfit) end) },
     { key = "chance", title = L["Sells"], width = 96, drop = 6, align = "RIGHT",
       sortValue = function(h) return not h.noData and h.chance or nil end, -- a no-data row has no chance to sort by
       text = function(h)
+        if h.other then return S.Color("-", "dim") end
         if h.noData then return S.Color(A.SellChance.NO_DATA, "muted") end
         local c = h.confidence == "high" and "green" or (h.confidence == "medium" and "muted" or "orange")
         return string.format("%.0f%% ", (h.chance or 0) * 100) .. S.Color(U.ConfText(h.confidence or ""), c)
@@ -1048,14 +1113,39 @@ function UI.CreateSniperPage(parent, ctx)
         page:RefreshScan()
       end },
   }
-  local rlist = UI.CreateList(sn, rcols, { id = "sniper.ranks", sortKey = "rank", sortAsc = true, rowH = S.Compact("rowH"),
+  local WHY_NOT = { dear = L["Its price is far over your Buy at price."], noProfit = L["Your Buy at price leaves no profit after the AH cut."],
+    none = L["Nobody else lists it now."], hidden = L["Its listings are hidden: low trust, or profit under Min profit."],
+    gone = L["You bought or skipped its listings."], noPrice = L["No market value to compare with."],
+    old = L["Its market value is from an old scan, so it was not searched."], failed = L["The AH did not answer."],
+    todo = L["Not searched yet: press Scan."] }
+  rlist = UI.CreateList(sn, rcols, { id = "sniper.ranks", sortKey = "rank", sortAsc = true, rowH = S.Compact("rowH"),
     dropAnySize = true,
     isSelected = function(h) return page:IsSelected("hit", h) or (page.focus ~= nil and page.focus(h) == true) end,
     onSort = function() page:RefreshScan() end,
-    onClick = function(h) page:Select("hit", h) end,
+    onSection = function(key)
+      page.folded[key] = not page.folded[key]
+      if GameTooltip then GameTooltip:Hide() end -- another row may move under the pointer
+      page:RefreshScan()
+      -- the results show a few rows only: an opened section's own must be among them
+      if not page.folded[key] then rlist:ScrollTo(function(r) return r.section == key end, true) end
+    end,
+    onClick = function(h)
+      if h.unitPrice then page:Select("hit", h) else UI.PeekRow(h) end
+    end,
     onTooltip = function(h, tip)
       tip = S.TipOn(tip)
       tip:Gap()
+      if h.other then
+        tip:Line(h.other == "near" and L["Its price is a little over your Buy at price."] or WHY_NOT[h.why or "todo"], "muted", true)
+        if not h.unitPrice then return end
+        tip:Gap()
+        tip:Money(L["Buy at"], math.floor(h.threshold))
+        tip:Money(L["Cheapest now"], h.unitPrice)
+        tip:Money(L["Market value"], h.value)
+        if h.trust then trustLine(tip, h.trust) end
+        tip:Hint("click", L["see the buy plan"])
+        return
+      end
       if not h.inBudget then tip:Warn(L["Outside the budget or no net profit: not on the buy list."], true) end
       tip:Money(L["Market value"], h.value)
       tip:Money(L["You pay each"], h.unitPrice)
@@ -1234,6 +1324,7 @@ function UI.CreateSniperPage(parent, ctx)
   local function selected(sel)
     local list = sel.kind == "hit" and page.hits or sel.kind == "pick" and page.picks or page.flips
     for _, r in ipairs(list or {}) do if sameRow(sel, r) then return r end end
+    if sel.kind == "hit" then for _, r in ipairs(page.others or {}) do if sameRow(sel, r) then return r end end end
   end
   function page:IsSelected(kind, r) return self.sel ~= nil and self.sel.kind == kind and sameRow(self.sel, r) end
 
@@ -1385,10 +1476,10 @@ function UI.CreateSniperPage(parent, ctx)
     for _, c in ipairs(rcols) do if c.key == rlist.sortKey then sortValue = c.sortValue end end
     Q.Sort(hits, rlist.sortKey, rlist.sortAsc, sortValue)
     self.hits, self.hiddenRisky = hits, hidden
-    rlist:SetRows(hits)
     if sn:IsShown() then -- an engine event redraws this list in any view: the footer is the shown view's
       local counts = UI.ToolFooterStats(hits, "estProfit")
       counts.risky = hidden
+      counts.progress = self:ScanProgress(st)
       footer:Set(counts)
     end
     if st.total > 0 then
@@ -1415,8 +1506,11 @@ function UI.CreateSniperPage(parent, ctx)
           .. "\n" .. L["Current min profit: %s"]:format(U.CoinsShort(list2.minProfit)))
         or L["No listings at or below your Buy at prices. Scan again from the AH panel."]
     else empty = L["No listings under your Buy at prices yet. Keep pressing Scan."] end
+    self.emptyWhy = empty
+    local rows, others = self:SectionRows(hits, list2, sortValue)
+    self.others = others
     rlist:SetEmptyText(empty)
-    rlist.empty:SetShown(#hits == 0)
+    rlist:SetRows(rows or hits)
     self:RefreshDetail()
   end
 
@@ -1681,6 +1775,7 @@ function UI.CreateSniperPage(parent, ctx)
       self:SetMode("snipe")
       local function match(h) return h.itemID == t.itemID and (t.auctionID == nil or h.auctionID == t.auctionID) end
       local found
+      if self.folded.buy then self.folded.buy = nil; self:RefreshScan() end
       for _, h in ipairs(self.hits or {}) do
         if match(h) then found = h; break end
       end

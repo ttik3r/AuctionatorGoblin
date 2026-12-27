@@ -234,6 +234,29 @@ local function modePass(ctx, cell, pro, opts)
               { check = "seller", status = "unknown", points = 0, text = "No data about your sales of it." } } } }
           page.hits = { hit }
           page.rlist:SetRows(page.hits)
+          do -- AGB-713: the results in sections, all open, with a scan running
+            local Sn = A.Sniper
+            local entriesKept, buyKept, statusKept, foldedKept = Sn.Entries, Sn.BuyList, Sn.Status, page.folded
+            local row = setmetatable({ units = 12, cost = 72000, inBudget = true }, { __index = hit })
+            local e = { { itemID = 2589, out = "seen" }, { itemID = 13463, out = "seen", best = setmetatable({ unitPrice = 8000 }, { __index = hit }) } }
+            for k, v in pairs(hit) do row[k], e[2].best[k] = v, e[2].best[k] end
+            for i, why in ipairs({ "none", "noPrice", "old", "failed", "seen" }) do e[#e + 1] = { itemID = 13463 + i, out = why } end
+            e[#e + 1] = { itemID = 13470 }
+            Sn.Entries = function() return e, {} end
+            Sn.BuyList = function() return { rows = { row }, hidden = 3, small = 1, minProfit = 10000, picked = 1, spent = 123456789, expected = 1 } end
+            Sn.Status = function()
+              local r = statusKept()
+              r.open, r.running, r.done, r.total, r.index, r.pace, r.left = true, true, false, 157, 112, 20, 3000
+              return r
+            end
+            page.folded = {}
+            page:RefreshScan()
+            state("goldmaking snipe scan sections")
+            Sn.Entries, Sn.BuyList, Sn.Status, page.folded = entriesKept, buyKept, statusKept, foldedKept
+            page:RefreshScan()
+            page.hits = { hit }
+            page.rlist:SetRows(page.hits)
+          end
           ctx.tick(1) -- the list hears of its width change when it lays out: let the closed pane's width settle first
           page:Select("hit", hit, true)
           state("goldmaking snipe list detail")

@@ -19,7 +19,8 @@ local TICK = 15 -- seconds between two reads of the scan age (as the window's La
 
 -- Counts of a built list: { shown = rows listed, profitable = rows whose `field` is above 0, profit = their sum, total =
 -- `total` when the list holds fewer rows than exist (a row limit, Min profit), else nil }.
--- Callers add `risky` (hits hidden for low trust) where the page has a trust filter.
+-- Callers add `risky` (hits hidden for low trust) where the page has a trust filter, and `progress` = { done, all }, a
+-- running scan's two texts (how far, and with its time left and pace), which take the scan age's place.
 function UI.ToolFooterStats(rows, field, total)
   local profitable, sum = 0, 0
   for i = 1, #rows do
@@ -53,7 +54,8 @@ function UI.ToolFooterText(st, tier, now)
     end
   end
   local right = ""
-  if tier < 4 then
+  if st and st.progress then right = tier < 3 and st.progress.all or st.progress.done
+  elseif tier < 4 then
     local text, old = UI.ToolFooterScan(now)
     right = old and S.Color(text, "orange") or text
   end

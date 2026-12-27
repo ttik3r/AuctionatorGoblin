@@ -5562,6 +5562,33 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
       GameTooltip:Hide()
     end
   end
+  do -- AGB-713: the results sit in sections with their counts; a click on a header folds or opens one
+    local entries, live = Sn.Entries()
+    local sec = A.SniperSections.Build(entries, live, dp.hits)
+    local function head(key)
+      local is = function(d) return d.section == key end
+      dp.rlist:ScrollTo(is); tickSeconds(0.1)
+      return rowWhere(is)
+    end
+    check(plainText(head("buy").head:GetText()):find("Buy now  " .. #dp.hits, 1, true), "the Buy now header should count its listings")
+    for key, n in pairs({ near = #sec.near, no = #sec.no, todo = #sec.todo }) do
+      local h = head(key)
+      check((h ~= nil) == (n > 0), "the " .. key .. " section shows only with items in it")
+      if h then
+        check(plainText(h.head:GetText()):find("  " .. n, 1, true), "the " .. key .. " header should say " .. n)
+        check(h.data.folded, "the " .. key .. " section starts folded")
+        local before = #dp.rlist.rows
+        click(h, key .. " section"); tickSeconds(0.1); checkNoErrors("section " .. key)
+        check(#dp.rlist.rows == before + n, "a click on the " .. key .. " header should show its " .. n .. " items")
+        click(head(key), key .. " section"); tickSeconds(0.1)
+        check(#dp.rlist.rows == before, "and a second click fold them")
+      end
+    end
+    click(head("buy"), "Buy now section"); tickSeconds(0.1)
+    check(not rowWhere(function(d) return d == dp.hits[1] end), "a click on Buy now should fold its listings")
+    click(head("buy"), "Buy now section"); tickSeconds(0.1)
+    check(rowWhere(function(d) return d == dp.hits[1] end), "and a second click show them")
+  end
   do -- AGB-451: the scan table has Margin and Age columns; a click opens the detail pane with the numbers and every trust check
     local vt = visibleTexts()
     check(vt:find("MARGIN", 1, true) and vt:find("AGE", 1, true), "scan table: the Margin and Age columns are missing")

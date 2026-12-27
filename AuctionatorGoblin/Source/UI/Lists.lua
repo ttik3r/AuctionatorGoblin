@@ -79,6 +79,21 @@ end
 -- room is not kept), for a column that mixes item rows with plain text.
 -- A row with row.childOf = another row of the list sits under it: its item cell is tabbed once, and it takes its row's
 -- zebra shade (the pair reads as one), so the page keeps it right after that row.
+-- A row with row.section = a key is a section's header (AGB-713): no cells, a plus or minus sign (row.folded), row.title,
+-- row.n and row.parts (texts, the last dropped first when the row is too narrow) across the row. A click calls
+-- opts.onSection(key); its tooltip is the title and row.tip, the lines in full.
+local function drawSection(list, row)
+  local d, room = row.data, (list.content:GetWidth() or 0) - PAD - 17
+  row.sign:SetTexture(d.folded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+  local parts = d.parts or {}
+  for n = #parts, 0, -1 do
+    local t = S.Color(d.title, "gold") .. "  " .. d.n
+    for i = 1, n do t = t .. S.Color(" \194\183 ", "dim") .. S.Color(parts[i], "muted") end
+    row.head:SetText(t)
+    if n == 0 or room <= 0 or (row.head:GetUnboundedStringWidth() or 0) <= room then break end
+  end
+end
+
 -- A bar cell: the percentage takes the width it needs at this text size (34 px at the stock size), the bar (56 px at
 -- most) what is left of the cell.
 local function fitBar(cell)
@@ -115,6 +130,13 @@ end
 local function relayout(list, row)
   if not row.cells then return end
   local h = list.rowH
+  local section = row.data ~= nil and row.data.section ~= nil
+  row.head:SetShown(section)
+  row.sign:SetShown(section)
+  if section then
+    for _, cell in ipairs(row.cells) do cell.frame:Hide() end
+    return drawSection(list, row)
+  end
   local spanI, endX -- the spanning cell's column, and the right edge of the rightmost column shown
   if row.data and row.data.span then
     endX = 0
@@ -314,6 +336,12 @@ end
 local function showTooltip(list, row)
   local d = row.data
   if not d or not GameTooltip then return end
+  if d.section then
+    local tip = S.Tip(row, "ANCHOR_TOPLEFT"):Title(d.title)
+    for _, t in ipairs(d.tip or {}) do tip:Line(t, "white", true) end
+    tip:Hint("click", L["show or hide"])
+    return tip:Show()
+  end
   local custom = list.opts.onTooltip
   if not d.itemName and not custom then return end
   local tip = S.Tip(row, "ANCHOR_RIGHT")
@@ -365,6 +393,13 @@ local function initRow(list, row, data)
     row.sel:SetAllPoints(row)
     S.SetColor(row.sel, C.gold, 0.2)
     row.sel:Hide()
+    row.sign = row:CreateTexture(nil, "ARTWORK")
+    row.sign:SetSize(12, 12)
+    row.sign:SetPoint("LEFT", row, "LEFT", PAD / 2, 0)
+    row.head = S.Text(row, S.FONT, "LEFT")
+    row.head:SetPoint("LEFT", row.sign, "RIGHT", 5, 0)
+    row.head:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    row.head:SetWordWrap(false)
     for i, col in ipairs(list.columns) do row.cells[i] = makeCell(list, row, col) end
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self) showTooltip(list, self) end)
@@ -373,6 +408,10 @@ local function initRow(list, row, data)
       local d = self.data
       if not d then return end
       local o = list.opts
+      if d.section then
+        if button ~= "RightButton" and o.onSection then o.onSection(d.section) end
+        return
+      end
       -- a right-click on an item row opens the shared item menu (UI.AddItemEntries); a list with a menu of its own
       -- (ownMenu) builds it from the same entries in its onClick
       if button == "RightButton" and not o.ownMenu and type(d.itemID) == "number" then
@@ -401,6 +440,7 @@ local function initRow(list, row, data)
   row.zebra:SetShown(data._i ~= nil and data._i % 2 == 0)
   row.sel:SetShown(list.opts.isSelected ~= nil and list.opts.isSelected(data) == true)
   relayout(list, row)
+  if data.section then return end
   local grew = false
   for i, col in ipairs(list.columns) do
     local cell = row.cells[i]
@@ -949,6 +989,7 @@ end
 -- entries of the list's own after the shared ones);
 -- sortKey, sortAsc; emptyText; emptyHint() supplies the empty text's reason line or nil; emptyAction = { text, run } is the
 -- empty state's button (clear what the reason names, "Show all"), shown only while emptyHint() gives a reason;
+-- onSection(key) after a click on a section's header row (row.section);
 -- rowH (default 28; the theme may scale it, Skin.RowH); minFlex (MIN_FLEX); tallMinFlex (minFlex while list:SetTall(true)
 -- holds the rows two lines tall); dropAnySize:
 -- col.drop columns hide at every text size, not only above the normal one (a list whose fixed columns can outgrow it).
@@ -1169,12 +1210,16 @@ function UI.CreateList(parent, columns, opts)
     self.filling = false
     layoutColumns(self)
   end
-  -- Scroll the first row with pred(row) true into view; returns that row (nil: none).
-  function list:ScrollTo(pred)
+  -- Scroll the first row with pred(row) true into view (top: to the top, as far as the rows under it reach); returns
+  -- that row (nil: none).
+  function list:ScrollTo(pred, top)
     for i, r in ipairs(self.rows or {}) do
       if pred(r) then
         local sb = self.scrollBox
-        if sb.ScrollToElementDataIndex then sb:ScrollToElementDataIndex(i)
+        if top and sb.SetScrollPercentage then
+          local below = #self.rows - (sb:GetHeight() or 0) / self.rowH -- rows that do not fit
+          sb:SetScrollPercentage(below > 0 and math.min(1, (i - 1) / below) or 0)
+        elseif sb.ScrollToElementDataIndex then sb:ScrollToElementDataIndex(i)
         elseif sb.SetScrollPercentage then sb:SetScrollPercentage(#self.rows > 1 and (i - 1) / (#self.rows - 1) or 0) end
         return r
       end

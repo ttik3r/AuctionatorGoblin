@@ -20,7 +20,13 @@
 --                                        value provider
 --   HitsVersion()                        bumped whenever the scan's hits change (caches key on it)
 --   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending); Status().watched and
---                                        .recommended split the queue into snipe-list items and recommendations
+--                                        .recommended split the queue into snipe-list items and recommendations;
+--                                        .pace (items a minute) and .left (seconds) while running, once known
+--   Entries()                            the scan's queue, each item with what its search found: { itemID, out (nil: not
+--                                        searched yet; "noPrice", "old" or "failed": no search; "none": nobody else
+--                                        lists it; "seen"), best (seen, and nothing at or under Buy at: the listing
+--                                        nearest to it, a hit in every field) }, and { [itemID] = true } of the items with
+--                                        hits; nil without a scan. Live tables: read only (Ledger/SniperSections.lua)
 --   Searched()                           { [itemID] = true } of the items a scan sent a live search for today at the
 --                                        AH in use (a bought hit's item stays in it; closing the AH keeps them);
 --                                        Plan funds no Recommended deal of them
@@ -76,6 +82,7 @@ S.SEARCH_TIMEOUT = 8   -- seconds before an unanswered search is given up (check
 S.CONFIRM_TIMEOUT = 20 -- seconds a re-checked single auction stays armed for Confirm
 S.SENT_TIMEOUT = 30    -- seconds a sent commodity purchase waits for COMMODITY_PURCHASE_SUCCEEDED/FAILED
 S.WHEEL_PAUSE = 0.6    -- seconds with no wheel tick (and since the quote) before a wheel tick may confirm
+S.PACE_N, S.PACE_GAP = 20, 30 -- answers the scan's pace is read from; a longer pause (s) between two starts it afresh
 S.MAX_AGE_DAYS = 3     -- an item whose Auctionator price is older than this is not searched
 
 local callbacks = {}
@@ -139,6 +146,23 @@ end
 
 -- ## Callbacks
 
+-- Items answered a minute over the last PACE_N answers, and the seconds the rest take at that pace. nil until three
+-- answers came with no longer pause than PACE_GAP between them: a scan goes as fast as the player presses.
+local function paceOf(st)
+  local t = st.times
+  local n = t and #t or 0
+  local took = n >= 3 and t[n] - t[1] or 0
+  if took <= 0 then return nil end
+  local each = took / (n - 1)
+  return 60 / each, (#st.queue - st.idx + (st.awaiting and 1 or 0)) * each
+end
+local function answered(st)
+  local t, at = st.times, now()
+  if not t or (t[#t] and at - t[#t] > S.PACE_GAP) then t = {}; st.times = t end
+  t[#t + 1] = at
+  if #t > S.PACE_N then table.remove(t, 1) end
+end
+
 local function copyStatus()
   local st = scan
   local out = { running = st ~= nil and not st.done, done = st ~= nil and st.done or false,
@@ -147,6 +171,7 @@ local function copyStatus()
     awaiting = st ~= nil and st.awaiting ~= nil, throttled = st ~= nil and st.throttled or false,
     current = st and st.awaiting and st.awaiting.itemID or nil, open = S.Ready(),
     watched = st and st.watched or 0, recommended = st and st.queue and (#st.queue - (st.watched or 0)) or 0 }
+  if out.running then out.pace, out.left = paceOf(st) end
   return out
 end
 
@@ -419,6 +444,13 @@ function S.Searched()
   return out
 end
 
+function S.Entries()
+  if not scan then return nil end
+  local live = {}
+  for _, h in ipairs(scan.hits) do live[h.itemID] = true end
+  return scan.queue, live
+end
+
 function S.Hits()
   local out = {}
   if scan then
@@ -446,6 +478,8 @@ function S.Step()
   if st.awaiting then
     if now() - st.awaiting.t < S.SEARCH_TIMEOUT then return false, "waiting for results" end
     st.failed = st.failed + 1 -- unanswered: give the item up and move on
+    st.awaiting.entry.out = "failed"
+    answered(st)
     st.awaiting = nil
     fire("progress")
   end
@@ -462,7 +496,9 @@ function S.Step()
     local age = thr and e.mode ~= "max" and maxAge > 0 and ageOf(e.itemID) or nil
     if not (thr and thr > 0) then
       st.skipped = st.skipped + 1
+      e.out = "noPrice"
     elseif age and age > maxAge then
+      e.out = "old"
       st.stale = st.stale + 1 -- the market value rests on an old Auctionator price: no search, no hit
     else
       if not (hasApi("MakeItemKey") and hasApi("SendSearchQuery")) then
@@ -471,11 +507,11 @@ function S.Step()
       end
       local kok, key = callApi("MakeItemKey", e.itemID)
       if not (kok and key) then
-        st.failed = st.failed + 1
+        st.failed, e.out = st.failed + 1, "failed"
       else
         local sok = callApi("SendSearchQuery", key, sorts(), false)
         if not sok then
-          st.failed = st.failed + 1
+          st.failed, e.out = st.failed + 1, "failed"
         else
           e.searched = true
           markSearched(st.ah, e.itemID)
@@ -587,14 +623,24 @@ local function results(itemID, commodity, itemKey)
   end
   local book = { full = n <= #list }
   aw.book = book
+  local others, near = false, nil -- someone else lists it; the listing nearest to its Buy at price, over it
+  local function over(w, unit, qty, auctionID, buyout, link, ctx)
+    if not near or unit / w.threshold < near.unit / near.w.threshold then
+      near = { w = w, unit = unit, qty = qty, auctionID = auctionID, buyout = buyout, link = link, ctx = ctx }
+    end
+  end
   for _, r in ipairs(list) do
     if not r.containsOwnerItem then
       local qty = tonumber(r.quantity) or 1
       if qty < 1 then qty = 1 end
       if commodity then
         local unit = tonumber(r.unitPrice)
-        local others = qty - (tonumber(r.numOwnerItems) or 0)
-        if unit and unit > 0 and others > 0 then book[#book + 1] = { unit = unit, qty = others, buyout = unit * others, auctionID = r.auctionID } end
+        local theirs = qty - (tonumber(r.numOwnerItems) or 0)
+        if unit and unit > 0 and theirs > 0 then
+          others = true
+          book[#book + 1] = { unit = unit, qty = theirs, buyout = unit * theirs, auctionID = r.auctionID }
+          if unit > aw.threshold then over(aw, unit, theirs, r.auctionID, nil, r.itemLink, trustCtx) end
+        end
         if unit and unit > 0 and unit <= aw.threshold and r.auctionID then
           addHit(st, makeHit(aw, unit, qty, r.auctionID, nil, true, r.itemLink, trustCtx, st.ah))
         end
@@ -603,15 +649,26 @@ local function results(itemID, commodity, itemKey)
         if buyout and buyout > 0 and r.auctionID then
           local unit = math.floor(buyout / qty)
           local w = versionOf(st, aw, r.itemLink, search)
+          others = true
           if w == aw then book[#book + 1] = { unit = unit, qty = qty, buyout = buyout, auctionID = r.auctionID } end
           if w and unit <= w.threshold then
             addHit(st, makeHit(w, unit, qty, r.auctionID, buyout, false, r.itemLink, w.trustCtx or trustCtx, st.ah))
+          elseif w then
+            over(w, unit, qty, r.auctionID, buyout, r.itemLink, w.trustCtx or trustCtx)
           end
         end
       end
     end
   end
   table.sort(book, function(a, b) return a.unit < b.unit end)
+  local e = aw.entry
+  e.out = others and "seen" or "none"
+  local found = false
+  for _, h in ipairs(st.hits) do if h.itemID == itemID then found = true; break end end
+  if found then e.best = nil
+  elseif near then e.best = makeHit(near.w, near.unit, near.qty, near.auctionID, near.buyout, commodity, near.link, near.ctx, st.ah)
+  elseif others then e.out = "noPrice" end -- only versions whose own price is unknown or old
+  answered(st)
   st.awaiting = nil
   st.scanned = st.scanned + 1
   fire("hits")

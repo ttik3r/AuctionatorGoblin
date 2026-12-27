@@ -1,4 +1,4 @@
--- The old AHLedger names are gone in 0.1.8 (AGB-574): a player's ledger saved before that rename (under the save names
+-- The old AHLedger names are gone in 0.2.0 (AGB-574): a player's ledger saved before that rename (under the save names
 -- of the time, now AGB_*) loads with its records, the keys bound to the AGB commands show in Settings > Key bindings, chat
 -- lines start with "AGB:", and addons find the API on AGB alone.
 local function chatFrom(P, mark)

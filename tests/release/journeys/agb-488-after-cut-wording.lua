@@ -119,9 +119,10 @@ return {
     end
     noCut("Plan")
 
-    P.step("Sniper > Disenchant: a deals row's tooltip gives the value 'net'")
+    P.step("Sniper > Disenchant: a deals row's tooltip gives the Disenchant value after the cut")
     P.open("de")
     P.wait(3)
+    local function coins(c) return plain(A.Util.Coins(c, true)) end
     local deRow
     for _, c in ipairs(P.all({ kind = "Button", within = P.view().pages.goldmaking.de.list.frame })) do
       local d = c.f.data
@@ -129,7 +130,10 @@ return {
     end
     if P.expect(deRow, "Disenchant lists a deal") then
       local tip = P.hover(deRow)
-      P.expect(tip and plain(tip):find("Disenchant value at the", 1, true) and plain(tip):find(" net", 1, true), "its tooltip gives the Disenchant value 'net'", tip)
+      local data = deRow.data
+      -- the value after the cut, as a label and amount row (AGB-690)
+      local want = A.L["DE value at the %s, net"]:format(data.ah == "blackwater" and A.L["Blackwater"] or A.L["faction AH"]) .. "  " .. coins(data.de)
+      P.expect(tip and plain(tip):find(want, 1, true), "its tooltip gives the Disenchant value, " .. want, tip)
       P.expect(tip and not cutWording(plain(tip)), "and not 'after the cut'", tip)
       P.unhover()
     end
@@ -159,7 +163,9 @@ return {
     end
     if P.expect(cdRow, "the Mooncloth cooldown is listed") then
       local tip = P.hover(cdRow)
-      P.expect(tip and plain(tip):find("Materials", 1, true) and plain(tip):find("the product sells for", 1, true), "its tooltip gives the materials and what the product sells for", tip)
+      local function coins(c) return plain(A.Util.Coins(c, true)) end
+      P.expect(tip and plain(tip):find("Materials  " .. coins(40000), 1, true) and plain(tip):find("Product sells for  " .. coins(114000), 1, true),
+        "its tooltip gives the materials and what the product sells for after the cut", tip)
       P.expect(tip and not cutWording(plain(tip)), "and not 'after the cut'", tip)
       P.unhover()
     end

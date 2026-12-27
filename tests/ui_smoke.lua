@@ -7546,6 +7546,12 @@ do
       check(view.page == "bags" and col == "vendor", "free up gold: the Bags page should show the item in its Vendor column, got " .. tostring(view.page) .. " / " .. tostring(col))
       goTo("Goblinomics", "goldmaking"); click(visibleButton("Plan"), "Plan after Bags"); tickSeconds(0.3)
     end
+    -- the note names the amount the limits scale to: the typed one, without the gold the sales free (AGB-687)
+    local investKept = db.settings.planInvest
+    type_(pv.box, "2g")
+    check(pv.result.freed > 0 and plain(pv.noteFull or ""):find("Scaled to " .. plain(U.CoinsShort(20000)) .. ":", 1, true),
+      "free up gold: the note should scale to the 2g typed: " .. plain(pv.noteFull or ""))
+    type_(pv.box, investKept and U.PlainMoney(investKept) or "")
     click(visibleButton(P.KINDS.stock.chip .. " " .. n), "stock chip off"); tickSeconds(0.3)
     check(db.settings.planKindsOff and db.settings.planKindsOff.stock and pv.result.freed == 0 and pv.result.kinds.stock == n,
       "free up gold: the Stock chip off hides the actions and their gold and keeps its count")
@@ -12275,18 +12281,18 @@ do
   end
 end
 
--- AH panel Sniper tab: its Scan button starts the scan (one search per click) and shows where it is
+-- AH panel Plan tab: its Scan button starts the Sniper's scan (one search per click) and shows where it is
 do
   local panel, Sn = A.UI.AHPanelFrame(), A.Sniper
   local pro, list = A.Mode.Pro(), A.DB.Get().sniper
   A.Mode.Set(true); tickSeconds(0.2)
   A.DB.Get().sniper = {}; Sn.Add(2589, { pct = 0.9 })
-  local snipeTab
-  for _, t in ipairs(panel and panel.tabs or {}) do if t.key == "snipe" then snipeTab = t end end
-  check(panel and panel:IsShown() and snipeTab and snipeTab:IsShown(), "AH panel has no Sniper tab in Goblinomics mode")
-  if snipeTab then
-    click(snipeTab, "AH panel Sniper tab"); tickSeconds(0.3)
-    check(panel.scanBtn:IsShown() and panel.scanBtn:GetText() == "Scan", "AH panel Sniper tab has no Scan button")
+  local planTab
+  for _, t in ipairs(panel and panel.tabs or {}) do if t.key == "plan" then planTab = t end end
+  check(panel and panel:IsShown() and planTab and planTab:IsShown(), "AH panel has no Plan tab in Goblinomics mode")
+  if planTab then
+    click(planTab, "AH panel Plan tab"); tickSeconds(0.3)
+    check(panel.scanBtn:IsShown() and panel.scanBtn:GetText() == "Scan", "AH panel Plan tab has no Scan button")
     click(panel.scanBtn, "AH panel Scan")
     local label = panel.scanBtn:GetText()
     check(Sn.Status().total > 0, "AH panel Scan did not start the scan")
@@ -12296,6 +12302,77 @@ do
     click(panel.tabs[2], "AH panel Recent tab")
   end
   A.DB.Get().sniper = list
+  A.Mode.Set(pro); tickSeconds(0.2)
+end
+
+-- AH panel Flip tab (AGB-727): one button walks a deal, one step a click: check, buy, confirm, then the next deal. The
+-- plan's quantity stops where the listings cost too much, and nothing is searched or bought without a click.
+do
+  local panel, C, F = A.UI.AHPanelFrame(), C_AuctionHouse, A.Flip
+  local pane = panel and A.UI.AHPanelFlipPane()
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); tickSeconds(0.2)
+  local flipTab
+  for _, t in ipairs(panel and panel.tabs or {}) do if t.key == "flip" then flipTab = t end end
+  check(panel and panel:IsShown() and flipTab and flipTab:IsShown(), "AH panel has no Flip tab in Goblinomics mode")
+  if flipTab then
+    local saved, searches, starts, confirms = {}, 0, {}, 0
+    for _, n in ipairs({ "SendSearchQuery", "GetNumCommoditySearchResults", "GetCommoditySearchResultInfo", "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase" }) do saved[n] = C[n] end
+    click(flipTab, "AH panel Flip tab"); tickSeconds(0.3)
+    local id = pane:Selected()
+    local v = id and F.View(id, time())
+    check(pane.frame:IsVisible() and not panel.list:IsShown() and not panel.scanBtn:IsShown(), "Flip tab: the pane is not the only list")
+    check(id and v and v.max and v.usual, "Flip tab: no deal is selected on opening")
+    if id and v and v.max then
+      local low, high = math.floor(v.max / 2), v.usual * 2
+      local book = { { itemID = id, quantity = 5, unitPrice = low, owners = {}, auctionID = 1 }, { itemID = id, quantity = 400, unitPrice = high, owners = {}, auctionID = 2 } }
+      C.SendSearchQuery = function(...) searches = searches + 1; return saved.SendSearchQuery(...) end
+      C.GetNumCommoditySearchResults = function(i) return i == id and #book or saved.GetNumCommoditySearchResults(i) end
+      C.GetCommoditySearchResultInfo = function(i, n) if i == id then return book[n] end return saved.GetCommoditySearchResultInfo(i, n) end
+      C.StartCommoditiesPurchase = function(i, n) starts[#starts + 1] = { i, n }; C_Timer.After(0.2, function() PG.fireEvent("COMMODITY_PRICE_UPDATED", low, low * n) end) end
+      C.ConfirmCommoditiesPurchase = function() confirms = confirms + 1; C_Timer.After(0.2, function() PG.fireEvent("COMMODITY_PURCHASE_SUCCEEDED") end) end
+      tickSeconds(3)
+      check(searches == 0, "Flip tab: a search went out before the first press")
+      check(pane.btn:GetText() == "Check price", "Flip tab: the first press is not Check price: " .. tostring(pane.btn:GetText()))
+      click(pane.btn, "Flip: Check price"); tickSeconds(2)
+      check(searches == 1, "Flip tab: Check price sent " .. searches .. " searches, not one")
+      check((pane.btn:GetText() or ""):find("^Buy 5 for "), "Flip tab: the button does not offer the five cheap units: " .. tostring(pane.btn:GetText()))
+      check((pane.verdict:GetText() or ""):find("Buy now", 1, true), "Flip tab: the plan does not say Buy now: " .. tostring(pane.verdict:GetText()))
+      check(#starts == 0, "Flip tab: the check bought something")
+      click(pane.btn, "Flip: Buy"); tickSeconds(1)
+      check(#starts == 1 and starts[1][1] == id and starts[1][2] == 5 and confirms == 0, "Flip tab: Buy did not ask for a quote on five units only")
+      check((pane.btn:GetText() or ""):find("^Confirm 5 for "), "Flip tab: the quote does not wait for Confirm: " .. tostring(pane.btn:GetText()))
+      click(pane.btn, "Flip: Confirm"); tickSeconds(1)
+      check(confirms == 1, "Flip tab: Confirm did not buy once")
+      check((pane.verdict:GetText() or ""):find("Bought", 1, true) and visibleTexts():find("Bought 5", 1, true), "Flip tab: the plan does not say what was bought: " .. tostring(pane.verdict:GetText()))
+      check(not (pane.btn:GetText() or ""):find("^Buy"), "Flip tab: a bought deal offers to buy again")
+      if pane.btn:IsEnabled() then
+        local n = searches
+        click(pane.btn, "Flip: Check next"); tickSeconds(2)
+        check(pane:Selected() ~= id and searches == n + 1, "Flip tab: Check next did not check another item: " .. tostring(pane:Selected()) .. " after " .. id .. ", " .. searches - n .. " searches, " .. tostring(pane.btn:GetText()))
+      end
+      checkNoErrors("flip tab")
+      for n, fn in pairs(saved) do C[n] = fn end
+      F.Clear(); tickSeconds(1)
+    end
+    -- float: the panel leaves the AH, moves by its title bar and stays when the AH closes; Dock brings it back
+    local l0 = panel:GetRect()
+    click(panel.floatBtn, "AH panel Float"); tickSeconds(0.3)
+    check(panel.floatBtn:GetText() == "Dock" and A.UI.Settings().ahPanelPos, "Float did not free the panel")
+    local x, y, w, h = panel.drag:GetRect()
+    local sx, sy = x + w / 3, PG.SH - (y + h / 2)
+    PG.mouseMove(sx, sy); PG.mouseDown(sx, sy, 1); PG.tick(0.05); PG.mouseMove(sx - 6, sy); PG.tick(0.05); PG.mouseMove(sx - 126, sy + 40); PG.tick(0.05); PG.mouseUp(sx - 126, sy + 40, 1); tickSeconds(0.3)
+    local l1 = panel:GetRect()
+    check(math.abs(l1 - (l0 - 120)) <= 12, "the floating panel did not follow the drag: " .. l0 .. " to " .. l1)
+    PG.setMode("standalone"); tickSeconds(0.5)
+    check(panel:IsShown(), "the floating panel closed with the AH")
+    check(pane.frame:IsVisible() and not pane.btn:IsEnabled() and pane.btn:GetText() == "Open the AH to buy", "Flip tab away from the AH: the button still acts: " .. tostring(pane.btn:GetText()))
+    PG.setMode("ah"); tickSeconds(0.5)
+    click(panel.floatBtn, "AH panel Dock"); tickSeconds(0.3)
+    check(math.abs(panel:GetRect() - l0) <= 1 and not A.UI.Settings().ahPanelPos, "Dock did not put the panel back beside the AH")
+    checkNoErrors("ah panel float")
+    click(panel.tabs[2], "AH panel Recent tab")
+  end
   A.Mode.Set(pro); tickSeconds(0.2)
 end
 
@@ -14597,7 +14674,10 @@ do
     local byKey = {}
     for _, b in ipairs(panel.tabs) do byKey[b.key] = b end
     local listed = 0
-    for _, m in ipairs(A.UI.GOLD_MODES) do
+    check(not byKey.snipe, "AH panel has a Sniper tab beside Flip")
+    local tools = {}
+    for _, m in ipairs(A.UI.GOLD_MODES) do if m[1] ~= "snipe" then tools[#tools + 1] = m end end -- Flip stands in for it (tested above)
+    for _, m in ipairs(tools) do
       local b, where = byKey[m[1]], "AH panel " .. m[2] .. " tab"
       check(b and b:IsShown(), where .. " missing")
       if b and b:IsShown() then
@@ -14702,7 +14782,7 @@ do
             check(#got == said, string.format("%s: said %d items, the list has %d", where, said, #got))
             local stale = false
             for _, s in ipairs(got) do if s:find("Stale Seed", 1, true) then stale = true end end
-            local replaced = m[1] == "plan" or m[1] == "snipe" or m[1] == "crafts"
+            local replaced = m[1] == "plan" or m[1] == "crafts"
             check(not (replaced and stale), where .. ": the panel-only list kept an old entry")
             check(replaced or #got > 1 or not stale, where .. ": the shared list kept the old entry")
           end
@@ -15900,7 +15980,30 @@ do
     dbS.scanDiff = { [house] = rings }
     SDf.version = SDf.version + 1
     A.ItemStats.Invalidate(); mv:Select(items()[1].key); tickSeconds(0.3)
-    check(visibleTexts():find("(inferred, ", 1, true), "Market footer lacks the scan speed with its confidence")
+    check(visibleTexts():find(" a day (inferred, ", 1, true), "Market footer lacks the sales a day with their confidence")
+    -- AGB-719: a search of the item at the AH shows its price wall in the tooltip's Sell speed line
+    local AH, wasOpen, cfg = C_AuctionHouse, AuctionHouseFrame:IsShown(), A.Tooltip.Config()
+    local id = items()[1].itemID or tonumber(items()[1].key)
+    local savedN, savedInfo, savedMode = AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo, cfg.lines.rateSpeed
+    local rows = { { unitPrice = 90, quantity = 1, numOwnerItems = 0 }, { unitPrice = 120, quantity = 1000000, numOwnerItems = 0 } }
+    AH.GetNumCommoditySearchResults = function() return #rows end
+    AH.GetCommoditySearchResultInfo = function(_, i) return rows[i] end
+    if not wasOpen then AuctionHouseFrame:Show(); PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.3) end
+    cfg.lines.rateSpeed = "always"
+    local undoPost = itemPostCall()
+    local function tip()
+      hover(function() GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink(("|cffffffff|Hitem:%d::::::::|h[Item]|h|r"):format(id)) end, 0.3)
+      local t = tipText(); GameTooltip:Hide(); return t
+    end
+    local before = tip()
+    check(before:find(" a day (inferred, ", 1, true) and not before:find("Price wall", 1, true), "before a search the tooltip shows sales a day and no wall: " .. before)
+    PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id); tickSeconds(0.2)
+    local after = tip()
+    check(after:find("Price wall", 1, true) and after:find("1,?000,?000 at "), "after a search the tooltip lacks the price wall: " .. after)
+    undoPost(); cfg.lines.rateSpeed = savedMode
+    AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo = savedN, savedInfo
+    if not wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2) end
+    checkNoErrors("price wall tooltip")
     mv:Select(selBefore)
   end
 

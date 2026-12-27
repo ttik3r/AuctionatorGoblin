@@ -3,12 +3,8 @@
 
 local function planView(P) return P.view().pages.goldmaking.planView end
 
-local function rowFor(P, pv, a)
-  for _, c in ipairs(P.all({ kind = "Button", within = pv.list.frame })) do
-    local d = c.f.data
-    if d == a or (d and d.action == a) then return c.f end
-  end
-end
+-- the action's row, wheeled into view: what the player holds (Stock, AGB-688) fills the first screen of the list
+local function rowFor(P, pv, a) return P.listRow(pv.list, function(row) return row.data == a end) end
 
 return {
   name = "agb-471-plan-detail",

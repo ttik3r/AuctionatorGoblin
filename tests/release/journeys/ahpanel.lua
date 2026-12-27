@@ -32,7 +32,7 @@ return {
       P.eq(P.pro(), false, "an ordinary AH visit starts in Ledger mode")
       P.eq(panel.section.name:GetText(), "Bags", "the panel opens on Bags, its top tab")
       P.look("Ledger Bags", { panel })
-      P.expect(not tabs.snipe:IsShown(), "Ledger-only panel does not show Goldmaking tabs")
+      P.expect(not tabs.flip:IsShown(), "Ledger-only panel does not show Goldmaking tabs")
       selectTab(P, panel, tabs.undercut, "Undercut")
       selectTab(P, panel, tabs.recent, "Recent")
       P.see("Sales, buys, postings")
@@ -47,7 +47,7 @@ return {
       P.unhover()
       P.expect(not panel.gob.sel:IsShown() and not panel.gob.icon:IsDesaturated(), "the goblin tab is in colour, with no glow, in Goblinomics")
       P.eq(P.pro(), true, "the AH switch enables Goblinomics")
-      for _, pair in ipairs({ { "plan", "Plan" }, { "snipe", "Sniper" }, { "crafts", "Crafts" },
+      for _, pair in ipairs({ { "plan", "Plan" }, { "flip", "Flip" }, { "crafts", "Crafts" },
         { "de", "Disenchant" }, { "vendor", "Vendor" }, { "crates", "Crates" } }) do
         selectTab(P, panel, tabs[pair[1]], pair[2])
       end
@@ -146,7 +146,7 @@ return {
       P.ah(true)
       local panel = A.UI.AHPanelFrame()
       P.eq(P.pro(), true, "opening the AH automatically switches to Goblinomics")
-      P.expect(sideTabs(panel).snipe:IsVisible(), "the panel reflects the automatic switch")
+      P.expect(sideTabs(panel).flip:IsVisible(), "the panel reflects the automatic switch")
       P.ah(false)
       P.eq(P.pro(), false, "closing the AH restores Ledger")
 

@@ -25,8 +25,9 @@ local function dim(P, l)
 end
 
 -- Hover `target`, find the hint line starting with `key`: it is the last line, dim, in a gold key plus its action,
--- after one blank line, and no colon follows the key.
-local function hint(P, target, key, action, where)
+-- after one blank line, and no colon follows the key. `blanks`: the blank lines in the whole tooltip (AGB-690 puts one
+-- between groups: title or figures, notes, keys).
+local function hint(P, target, key, action, blanks, where)
   P.hover(target)
   local ls = lines(P)
   local last = ls[#ls]
@@ -34,8 +35,13 @@ local function hint(P, target, key, action, where)
   P.expect(last and last.raw:find("^|cffffd100" .. key .. "|r "), where .. ": the key is gold", last and last.raw)
   P.expect(last and dim(P, last), where .. ": the hint is the dim colour")
   local blank, at = 0, nil
-  for i, l in ipairs(ls) do if l.text == "" then blank = blank + 1; at = i end end
-  P.eq(blank, 1, where .. ": one blank line sets the hints apart")
+  for i, l in ipairs(ls) do
+    if l.text == "" then
+      blank = blank + 1; at = i
+      P.expect(ls[i - 1] and ls[i - 1].text ~= "", where .. ": no doubled or leading blank line")
+    end
+  end
+  P.eq(blank, blanks, where .. ": one blank line between groups")
   P.eq(at, #ls - 1, where .. ": and it comes right before the hint")
   P.expect(not (last and last.text:find(key .. ":", 1, true)), where .. ": no colon after the key")
   P.unhover()
@@ -94,7 +100,7 @@ return {
     P.step("tooltip hints: the key first, then what it does, dim, after a blank line")
     P.open("ledger")
     local page = view.pages.ledger
-    hint(P, page.recentRows[1], "Click", "open it in Activity", "a recent row")
-    hint(P, page.sourceRows[1], "Click", "open Stats > Gold flow", "a Where gold came from row")
+    hint(P, page.recentRows[1], "Click", "open it in Activity", 1, "a recent row")
+    hint(P, page.sourceRows[1], "Click", "open Stats > Gold flow", 2, "a Where gold came from row")
   end,
 }

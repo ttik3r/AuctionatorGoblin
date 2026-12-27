@@ -97,7 +97,7 @@ return {
     P.expect(cell(P, tr, list, "payback"):find("^" .. d.payback .. " craft"), "the Pays back cell shows it", cell(P, tr, list, "payback"))
     local tip = P.hover(tr)
     P.expect(tip and tip:find("Tailoring 125.", 1, true) and not tip:find("estimate", 1, true), "the tooltip gives the skill and no estimate note", tip)
-    P.expect(tip and tip:find("Recipe costs " .. P.Ids.plain(U.Coins(TRAINER_FEE, true)), 1, true), "and the trainer's fee", tip)
+    P.expect(tip and tip:find("Recipe price  " .. P.Ids.plain(U.Coins(TRAINER_FEE, true)), 1, true), "and the trainer's fee", tip)
     P.unhover()
     P.click(learn.nowChip)
     P.choose(learn.profButton, "Tailoring")
@@ -130,7 +130,7 @@ return {
       P.expect(faRow.climbFee / FA_FEE < steps, "each trainer recipe's fee is paid once, however many crafts it takes", faRow.climbFee .. " of " .. steps .. " recipes")
       P.expect(faRow.climb >= faRow.climbFee, "the fees are part of the climb's cost", faRow.climb .. " < " .. faRow.climbFee)
       tip = P.hover(fa)
-      P.expect(tip and tip:find("The climb includes trainer fees: " .. P.Ids.plain(U.Coins(faRow.climbFee, true)), 1, true), "the tooltip says so", tip)
+      P.expect(tip and tip:find("Trainer fees in the climb  " .. P.Ids.plain(U.Coins(faRow.climbFee, true)), 1, true), "the tooltip says so", tip)
       P.unhover()
     end
 

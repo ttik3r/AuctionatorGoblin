@@ -55,7 +55,7 @@ return {
     P.step("scan the Sniper's My list at the AH and open the Sniper")
     P.ah(true)
     local panel = A.UI.AHPanelFrame()
-    for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
+    for _, tab in ipairs(panel.tabs) do if tab.key == "plan" then P.click(tab); break end end
     P.click(panel.scanBtn)
     P.wait(1)
     P.click(panel.open)

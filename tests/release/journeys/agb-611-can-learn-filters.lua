@@ -128,7 +128,7 @@ return {
       if P.expect(#vis > 0, "recipes are on screen") then
         local row = vis[1]
         local tip = P.hover(row.f)
-        local want = "Craft cost: " .. plain(P, A.Util.Coins(row.d.cost, true))
+        local want = "Craft cost  " .. plain(P, A.Util.Coins(row.d.cost, true))
         P.expect(tip and tip:find(want, 1, true), "the row tooltip has the craft cost", tip)
         P.unhover()
       end

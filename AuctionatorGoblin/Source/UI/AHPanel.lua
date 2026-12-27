@@ -1,5 +1,5 @@
--- Side panel docked to the right edge of the Auction House window: today's net, open postings and
--- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
+-- Side panel docked to the right edge of the Auction House window (or floating: its title bar drags it, Float and Dock on
+-- the title bar switch; a floating panel stays when the AH closes): today's net, open postings and the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
 -- Closed with its X: a Ledger tab at the right end of the AH window's tab row (or /agb panel),
 -- brings it back; switched off with the Auction House panel module (its card in Settings > Selling).
@@ -10,9 +10,10 @@
 -- with the Bags module) lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to
 -- sell, AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown; the
 -- list itself is UI/BagsList.lua; the window's Bags page, UI/BagsColumns.lua, draws the same data as columns).
--- Goblinomics mode adds a tab per Goldmaking tool (UI.GOLD_MODES, each with its module on): Plan, Sniper,
--- Crafts, Disenchant and Vendor list the rows of the window's Goldmaking page (UI.sniperPage, built hidden when
--- needed), with a button that puts them on the tool's Auctionator shopping list (Sniper and Plan also get Scan). With the
+-- Goblinomics mode adds a tab per Goldmaking tool (UI.GOLD_MODES, each with its module on): Plan, Crafts,
+-- Disenchant and Vendor list the rows of the window's Goldmaking page (UI.sniperPage, built hidden when
+-- needed), with a button that puts them on the tool's Auctionator shopping list (Plan also gets Scan). The Sniper's place
+-- is the Flip tab (UI/FlipPane.lua): the deals of the last scan and the plan of one of them. With the
 -- Sniper module on, it also adds Mass buy (UI/MassBuyPane.lua): an item, a quantity and a price range, bought one press
 -- per purchase step through the Sniper (Ledger/MassBuy.lua).
 -- The tabs are icon tabs down the panel's right edge (spellbook-style, named on hover), Bags first and selected when
@@ -31,7 +32,7 @@ local S = UI.Skin
 local C = S.C
 local Q, U = A.Query, A.Util
 
-local PANEL_W, GAP = 250, 0
+local PANEL_W, GAP = 340, 0
 local MAX_ROWS, ROW_H = 30, 34
 local BTN_H = 22
 local LIST_NAME = UI.AH_LIST_NAME -- Auctionator list of the Recent and Undercut rows shift-clicked
@@ -46,7 +47,7 @@ local YELLOW, ORANGE, PURPLE = "|cffffd100", "|cffff8040", "|cffa335ee"
 
 local panel, failed
 local dismissed, hooked = false, false
-local tab = "bags" -- "bags" | "recent" | "undercut" | "shopping" | a Goldmaking tool key (UI.GOLD_MODES: "plan", "snipe", ...)
+local tab = "bags" -- "bags" | "recent" | "undercut" | "shopping" | "massbuy" | "flip" | a Goldmaking tool key (UI.GOLD_MODES: "plan", ...)
 local back -- the tab the Ledger Shopping list replaced: its ribbon brings it back
 local TOOLS -- Goldmaking tool tabs by key, below
 
@@ -148,7 +149,7 @@ local TAB_INFO = {
   undercut = { "Interface\\Icons\\Misc_ArrowDown", A.L["Open postings"] },
   bags = { "Interface\\Icons\\INV_Misc_Bag_08", A.L["Sell advice"] },
   plan = { "Interface\\Icons\\INV_Scroll_03", A.L["Buys and crafts"] },
-  snipe = { "Interface\\Icons\\Ability_Hunter_SniperShot", A.L["Below market value"] },
+  flip = { "Interface\\Icons\\INV_Misc_Coin_02", A.L["Buy low, list higher"] },
   crafts = { "Interface\\Icons\\Trade_BlackSmithing", A.L["Crafts that pay"] },
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", A.L["Gear worth more disenchanted"] },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", A.L["AH items a vendor pays more for"] },
@@ -358,6 +359,58 @@ local function undercutScanLabel()
   return st.done and A.L["Rescan"] or A.L["Undercut scan"]
 end
 
+-- Where the player left a floating panel: { x, y (its top left from the screen's bottom left), h }, nil when docked.
+local function floatPos()
+  local p = UI.Settings().ahPanelPos
+  if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.h) == "number" and p.h > 0 then return p end
+end
+
+-- Keeps the panel where it stands now.
+local function floatHere(f)
+  local x, y, h = f:GetLeft(), f:GetTop(), f:GetHeight()
+  if not (x and y and h and h > 0) then return end
+  UI.Settings().ahPanelPos = { x = x, y = y, h = h }
+  UI.UpdateAHPanel()
+end
+
+-- The title bar drags the panel; the button on it floats the panel where it is, or docks it to the AH again.
+local function newFloat(f)
+  f:SetMovable(true)
+  local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  b:SetHeight(18)
+  b:SetPoint("RIGHT", f.CloseButton or f, f.CloseButton and "LEFT" or "RIGHT", 0, 0)
+  b:SetScript("OnClick", function()
+    if floatPos() then
+      UI.Settings().ahPanelPos = nil
+      UI.UpdateAHPanel()
+    else floatHere(f) end
+    b:GetScript("OnEnter")(b) -- the tooltip follows
+  end)
+  b:SetScript("OnEnter", function(self)
+    local tip = S.Tip(self, "ANCHOR_TOP")
+    if not tip then return end
+    tip:Title(self:GetText() or "")
+    tip:Line(floatPos() and A.L["Put the panel back beside the Auction House."] or A.L["Free the panel from the Auction House. It stays open when the AH closes; drag its title bar to move it."], "white", true)
+    tip:Show()
+  end)
+  b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  f.floatBtn = b
+  local d = CreateFrame("Frame", nil, f)
+  d:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  d:SetPoint("BOTTOMRIGHT", b, "BOTTOMLEFT", 0, 0)
+  d:EnableMouse(true)
+  d:RegisterForDrag("LeftButton")
+  d:SetScript("OnDragStart", function()
+    if not floatPos() then floatHere(f) end -- one anchor and its own height before it moves
+    f:StartMoving()
+  end)
+  d:SetScript("OnDragStop", function()
+    f:StopMovingOrSizing()
+    floatHere(f)
+  end)
+  f.drag = d
+end
+
 local function build()
   local f, inset = newFrame()
   f.inset = inset
@@ -365,6 +418,7 @@ local function build()
   f:SetFrameStrata("HIGH")
   f:EnableMouse(true)
   f:SetClampedToScreen(true)
+  newFloat(f)
   f:Hide()
   f.rows, f.events = {}, {}
 
@@ -397,7 +451,7 @@ local function build()
   -- the selected one.
   f.tabs = {}
   local defs = { { "bags", A.L["Bags"] }, { "recent", A.L["Recent"] }, { "undercut", A.L["Undercut"] } }
-  for _, m in ipairs(UI.GOLD_MODES or {}) do defs[#defs + 1] = m end
+  for _, m in ipairs(UI.GOLD_MODES or {}) do defs[#defs + 1] = m[1] == "snipe" and { "flip", A.L["Flip"] } or m end
   defs[#defs + 1] = { "massbuy", A.L["Mass buy"] }
   for i, d in ipairs(defs) do f.tabs[i] = newSideTab(f, d[1], d[2]) end
   -- the shopping list ribbon: a smaller side tab level with the X
@@ -489,7 +543,7 @@ local function build()
   f.empty:SetWordWrap(true)
   f.empty:SetText(A.L["No activity recorded yet"])
 
-  -- Goldmaking tool tabs: Scan (Sniper, Plan) and the tool's shopping list under the rows.
+  -- Goldmaking tool tabs: Scan (Plan) and the tool's shopping list under the rows.
   local bar = CreateFrame("Frame", nil, f)
   bar:SetHeight(BTN_H)
   bar:SetPoint("BOTTOMLEFT", inset, "BOTTOMLEFT", 4, 4)
@@ -503,7 +557,7 @@ local function build()
   do -- the label sets the width (110 px at least), leaving Scan's 100 px and a gap of the bar
     local fs = f.listBtn:GetFontString()
     local w = fs and fs.GetStringWidth and fs:GetStringWidth() or 0
-    if w > 0 then f.listBtn:SetWidth(math.min(math.max(110, math.ceil(w) + 24), (bar:GetWidth() > 0 and bar:GetWidth() or 230) - 108)) end
+    if w > 0 then f.listBtn:SetWidth(math.min(math.max(110, math.ceil(w) + 24), (bar:GetWidth() > 0 and bar:GetWidth() or PANEL_W - 20) - 108)) end
   end
   f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
   f.listBtn:SetScript("OnEnter", function(self)
@@ -589,6 +643,10 @@ local function build()
   -- Mass buy tab: its order and run (UI/MassBuyPane.lua), its buttons on the bar.
   f.mass = UI.CreateMassBuyPane(f, bar, BTN_H, f.section.desc)
   f.mass.frame:SetAllPoints(f.list)
+  -- Flip tab: the deals and the plan of one of them (UI/FlipPane.lua), its button on the bar.
+  f.flipDesc = TAB_INFO.flip[2]
+  f.flip = UI.CreateFlipPane(f, bar, BTN_H, f.section.desc)
+  f.flip.frame:SetAllPoints(f.list)
   return f
 end
 
@@ -603,7 +661,7 @@ end
 local function tabShown(key, pro)
   if key == "recent" or key == "undercut" then return true end
   if key == "bags" or key == "shopping" then return A.Modules.On(key) end
-  if key == "massbuy" then return pro and A.Modules.On("sniper") end
+  if key == "massbuy" or key == "flip" then return pro and A.Modules.On("sniper") end
   return pro and A.Modules.ToolOn(key)
 end
 
@@ -631,10 +689,11 @@ local function applyMode(f)
 end
 
 local function render(f)
-  local mass = tab == "massbuy"
-  f.list:SetShown(tab ~= "bags" and not mass)
+  local mass, flip = tab == "massbuy", tab == "flip"
+  f.list:SetShown(tab ~= "bags" and not mass and not flip)
   f.bags.frame:SetShown(tab == "bags")
   f.mass:SetShown(mass)
+  f.flip:SetShown(flip)
   local tool = TOOLS[tab]
   local undercut = tab == "undercut" and #f.events > 0 -- Undercut tab: Undercut scan and Cancel undercut under the rows
   f.undercutScanBtn:SetShown(undercut)
@@ -652,7 +711,7 @@ local function render(f)
   local shop = tab == "shopping"
   f.shopSearch:SetShown(shop)
   f.shopClear:SetShown(shop)
-  local bar = listTool or undercut or shop or mass
+  local bar = listTool or undercut or shop or mass or flip
   f.toolBar:SetShown(bar)
   if f.listAbove ~= bar then -- a tool tab's rows end above its buttons
     f.listAbove = bar
@@ -665,8 +724,9 @@ local function render(f)
   end
   if tab == "bags" then return f.bags:Render() end
   if mass then return f.mass:Render() end
+  if flip then return f.flip:Render() end
   if tool then
-    local scan = (tab == "snipe" or tab == "plan") and A.Modules.On("sniper")
+    local scan = tab == "plan" and A.Modules.On("sniper")
     f.scanBtn:SetShown(scan)
     if scan then f.scanBtn:SetText(scanLabel()) end
     f.listBtn.listName = tool.list
@@ -912,20 +972,6 @@ TOOLS = {
       return e
     end,
   },
-  snipe = {
-    list = A.ListNames.SNIPER, -- panel-only, replaced like Plan
-    replace = true,
-    empty = A.L["No deals yet"],
-    rows = function() return A.Sniper.BuyList().rows end,
-    entry = function(h)
-      local name = itemName(h.itemID)
-      return { itemID = h.itemID, link = h.link, itemName = name, agoText = GREY .. coins(h.unitPrice) .. "|r",
-        kindText = (h.inBudget == false and GREY or GREEN) .. A.L["Buy"] .. "|r" .. qtyText(h.qty)
-          .. (h.pctOfValue and A.L["%s  %d%% of value|r"]:format(GREY, math.floor(h.pctOfValue * 100 + 0.5)) or ""),
-        amountText = money(math.floor((h.estProfit or 0) + 0.5)),
-        spec = name and { searchString = name, isExact = true, maxPrice = h.unitPrice, quantity = h.qty } or nil }
-    end,
-  },
   crafts = {
     list = A.Crafting.LIST_NAME,
     replace = true,
@@ -1151,12 +1197,14 @@ local function placeReopen(ah, show)
   reopen:Show()
 end
 
--- Show or hide to match the AH window, the setting and the X.
+-- Show or hide to match the AH window, the setting and the X. A floating panel that is open stays when the AH closes.
 function UI.UpdateAHPanel()
   local ah = ahFrame()
+  local pos = ah and floatPos()
   local on = ah ~= nil and ah:IsShown() and A.Modules.On("ahpanel")
+  local stays = pos and panel and panel:IsShown() and A.Modules.On("ahpanel")
   placeReopen(ah, on and dismissed)
-  if not (on and not dismissed) then
+  if not ((on or stays) and not dismissed) then
     if panel then panel:Hide() end
     return
   end
@@ -1180,10 +1228,17 @@ function UI.UpdateAHPanel()
   panel:SetScale(A.Settings.Scale(UI.Settings()))
   panel:SetFrameStrata(ah:GetFrameStrata())
   panel:ClearAllPoints()
-  panel:SetPoint("TOPLEFT", ah, "TOPRIGHT", GAP, 0)
-  panel:SetPoint("BOTTOMLEFT", ah, "BOTTOMRIGHT", GAP, 0)
+  if pos then
+    panel:SetHeight(pos.h)
+    panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
+  else
+    panel:SetPoint("TOPLEFT", ah, "TOPRIGHT", GAP, 0)
+    panel:SetPoint("BOTTOMLEFT", ah, "BOTTOMRIGHT", GAP, 0)
+  end
+  panel.floatBtn:SetText(pos and A.L["Dock"] or A.L["Float"])
+  panel.floatBtn:SetWidth(math.ceil(panel.floatBtn:GetFontString():GetStringWidth() or 30) + 18)
   panel:Show()
-  placeOpenTab(panel, ah)
+  placeOpenTab(panel, not pos and ah or nil)
   UI.RefreshAHPanel()
 end
 
@@ -1202,6 +1257,7 @@ end
 
 function UI.AHPanelFrame() return panel end
 function UI.AHPanelMassBuyPane() return panel and panel.mass end
+function UI.AHPanelFlipPane() return panel and panel.flip end
 
 -- The menu's Mass buy: the panel on its Mass buy tab with the item (and the quantity, when given) filled in.
 function UI.AHPanelMassBuy(itemID, qty)
@@ -1239,8 +1295,8 @@ A.OnReady(function()
   -- are too costly to rebuild 4 times a second. The client answers for every item it loads, so an item that is not on
   -- screen changes nothing.
   A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, itemID)
-    if TOOLS[tab] then return end
-    if itemID and tab ~= "bags" then
+    if TOOLS[tab] or tab == "flip" and not (panel and panel.flip:Shows(itemID)) then return end
+    if itemID and tab ~= "bags" and tab ~= "flip" then
       local shown = false
       for _, e in ipairs(panel and panel.events or {}) do
         if e.itemID == itemID then shown = true break end
@@ -1253,9 +1309,10 @@ A.OnReady(function()
   -- a scan step ("progress") changes no plan input; the plan's deal lists are memoised (Ledger/DEDeals.lua), so a hit
   -- only adds its own items
   A.Sniper.OnUpdate(function(kind)
-    if tab == "snipe" or (tab == "plan" and kind ~= "progress") then throttled()
+    if tab == "plan" and kind ~= "progress" then throttled()
     elseif tab == "plan" and panel and panel:IsShown() then panel.scanBtn:SetText(scanLabel()) end -- the label alone
   end)
+  A.SniperPicks.Subscribe(function() if tab == "flip" then throttled() end end) -- a finished walk: new deals
   A.UndercutScan.OnUpdate(function() if tab == "undercut" then throttled() end end)
   -- a new own-auction snapshot (Recorder/Capture.lua stores it: a cancel, a post, a sale): the Undercut tab lists it
   A.Events.Register("OWNED_AUCTIONS_UPDATED", function() if tab == "undercut" then throttled() end end)

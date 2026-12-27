@@ -164,7 +164,7 @@ if check(panel and panel:IsShown(), "ledger AH panel not shown") then
     if A.Modules.On("bags") then keys[#keys + 1] = "bags" end
     keys[#keys + 1] = "recent"
     keys[#keys + 1] = "undercut"
-    for _, m in ipairs(pro and A.UI.GOLD_MODES or {}) do if A.Modules.ToolOn(m[1]) then keys[#keys + 1] = m[1] end end
+    for _, m in ipairs(pro and A.UI.GOLD_MODES or {}) do if A.Modules.ToolOn(m[1]) then keys[#keys + 1] = m[1] == "snipe" and "flip" or m[1] end end
     if pro and A.Modules.On("sniper") then keys[#keys + 1] = "massbuy" end
     return table.concat(keys, ",")
   end
@@ -176,6 +176,7 @@ if check(panel and panel:IsShown(), "ledger AH panel not shown") then
         click(b, what); tickSeconds(0.3)
         checkNoErrors(what)
         if b.key == "massbuy" then check(panel.mass.frame:IsVisible() and panel.mass.startBtn:IsVisible(), what .. ": the Mass buy form is not shown")
+        elseif b.key == "flip" then check(A.UI.AHPanelFlipPane().frame:IsVisible(), what .. ": the Flip pane is not shown")
         else check(#panel.events > 0 or panel.empty:IsShown(), what .. ": neither rows nor the empty text") end
         keys[#keys + 1] = b.key
       end
@@ -264,7 +265,7 @@ if panel then
     local l = listNamed("(AGB) AH panel")
     check(l and #l.items >= 1, "shift-click did not put the item on the (AGB) AH panel Auctionator List")
   end
-  -- the first tool tab whose list button writes a list ("nothing to put" moves on to the next tab)
+  -- the first tool tab whose list button writes a list ("Nothing to add" moves on to the next tab)
   local byKey, listed, nothing = {}, nil, 0
   for _, b in ipairs(panel.tabs) do if b.key then byKey[b.key] = b end end
   local oldPrint = A.Print
@@ -279,8 +280,13 @@ if panel then
         A.Print = oldPrint
         checkNoErrors(m[2] .. " list button")
         local l = listNamed(L)
-        if l and #l.items >= 1 then listed = L
-        elseif table.concat(said, "\n"):find("nothing to put", 1, true) then nothing = nothing + 1
+        if table.concat(said, "\n"):find(A.L["Nothing to add"], 1, true) then
+          -- right only when no row has a list entry: a Plan of Free up gold, merchant and craft steps has no AH buy
+          nothing = nothing + 1
+          for _, e in ipairs(panel.events) do
+            if e.spec then check(false, m[2] .. " list button added nothing though a row has a list entry"); break end
+          end
+        elseif l and #l.items >= 1 then listed = L
         else check(false, m[2] .. " list button did not write the " .. tostring(L) .. " shopping list") end
       end
     end
@@ -465,7 +471,7 @@ say(string.format("addons_smoke (%s): boot %.2f s; %d prices; tab texts Shopping
   #PG.warnOrder))
 if not realRun then for _, w in ipairs(PG.warnOrder) do say("  warning: " .. w) end end
 -- Generated data is small and fixed. Real saves grow with play, so they get more room: the maintainer's saves took
--- about 3 s of add-on time from 0.1.5 to 0.1.8 on a busy machine.
+-- about 3 s of add-on time from 0.1.5 to 0.2.0 on a busy machine.
 check(bootT < (realRun and 5 or 3), string.format("boot took %.2f s", bootT))
 if realRun then os.exit(#failures > 0 and 1 or 0) end
 

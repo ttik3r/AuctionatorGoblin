@@ -20,10 +20,11 @@ return {
     if not P.expect(item, "the watchlist has an item") then return end
     P.click({ text = item.displayName, within = mv.results.frame })
     P.hover(mv.detail.toggles.bb)
-    -- P.tooltip() flattens line breaks; the mock tooltip keeps the raw text. Its first line is the indicator's own
-    -- tip (the chip help follows it).
-    local first = GameTooltip:IsShown() and GameTooltip._lines and GameTooltip._lines[1]
-    local tip = first and first.text or ""
+    -- P.tooltip() flattens line breaks; the mock tooltip keeps the raw text. Its first line is the indicator's name
+    -- and the second its own tip (the chip help follows it).
+    local own = GameTooltip:IsShown() and GameTooltip._lines or {}
+    P.eq(own[1] and own[1].text, "BB 20", "the tooltip is titled with the indicator")
+    local tip = own[2] and own[2].text or ""
     local lines = {}
     for line in tip:gmatch("[^\n]+") do lines[#lines + 1] = line end
     P.eq(#lines, 3, "the BB 20 tip has three lines: " .. tip:gsub("\n", " / "))

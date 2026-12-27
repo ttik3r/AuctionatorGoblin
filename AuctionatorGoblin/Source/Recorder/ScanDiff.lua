@@ -3,38 +3,44 @@
 -- per item key, units listed and the lowest unit price; full: one row per listing with its time left). A full scan
 -- another addon asked for is read from the client's replicate list on REPLICATE_ITEM_LIST_UPDATE (H.ReplicateList,
 -- AGB-73), and that list stops being read when the AH closes. Rows are read within FRAME_MS of profiler time (at most
--- BATCH rows) per frame
--- and, for tracked items only (SD.Tracked: the price recorder's keys, i.e. traded items and the watchlist, plus
--- the outputs of known recipes, then the items your characters hold), one entry { t, units, lowest price, own,
--- listings, short, medium, long, very long } is added to a ring of the last SD.RING
--- scans in AGB_DB.scanDiff[house][itemID]. house (SD.House): "<ruleset>-<faction>" at a faction AH,
--- "<ruleset>-Blackwater" at the neutral AH, so the two never mix. Gear variants of an id add up. own = units we
--- bought or cancelled since the previous entry (Purchases and cancels from the records). listings (full scans only)
--- is the listing count, and short..very long the units by time-left band (only when every listing of the item had
--- one). A tracked item missing
--- from a scan gets { t, 0 } once (sold out or ran out), but only when the scan is whole (SD.WholeScan: its row count
--- is at least FULL_SHARE of the median of the house's last ROWS_KEEP whole scans of that kind; never with no
--- history), so a cut-short scan can't fake a sell-out. A scan under MIN_GAP after the last entry is not stored, and
--- not even read when the last pass at that house stored entries under MIN_GAP ago (Auctionator's report of a full
--- scan already read from the list).
+-- BATCH rows) per frame, and stored two ways, per house. house (SD.House): "<ruleset>-<faction>" at a faction AH,
+-- "<ruleset>-Blackwater" at the neutral AH, so the two never mix. Gear variants of an id add up.
+-- Rings, for tracked items only (SD.Tracked: the price recorder's keys, i.e. traded items and the watchlist, plus
+-- the outputs of known recipes, then the items your characters hold): one entry { t, units, lowest price, own,
+-- listings, short, medium, long, very long } a scan in AGB_DB.scanDiff[house][itemID], the last SD.RING kept.
+-- own = units we bought or cancelled since the previous entry (Purchases and cancels from the records). listings
+-- (full scans only) is the listing count, and short..very long the units by time-left band (only when every listing
+-- of the item had one).
+-- Tallies, for every item of the scan (AGB-719): AGB_DB.scanAll[house][itemID] = "t,units,pairs,hours,before,
+-- dropped", the last scan and running sums over the pairs of scans (SD.AddTally); from RING pairs on, the older
+-- ones fade as each new one comes in. One string an item, about 50 B, so the whole AH takes under 0.5 MB.
+-- An item missing from a scan gets 0 units once (sold out or ran out), but only when the scan is whole
+-- (SD.WholeScan: its row count is at least FULL_SHARE of the median of the house's last ROWS_KEEP whole scans of that
+-- kind; never with no history), so a cut-short scan can't fake a sell-out. A scan under MIN_GAP after the last entry
+-- is not stored, and not even read when the last pass at that house stored entries under MIN_GAP ago (Auctionator's
+-- report of a full scan already read from the list).
 -- Size: a house keeps the MAX_ITEMS most recently written rings (longer rings win a tie), RING entries each, about
 -- 80 B an entry saved (120 B with bands): under 1.5 MB a house.
 --
--- Signal (SD.Pair; inferred, the scans hold no sales): between two entries MIN_GAP..MAX_GAP apart with units listed
--- before, the drop d = before - after - own - the units of the bands that could have run out in the gap
--- (SD.Expirable) counts as cleared units ("floor cleared") when the lowest price rose
--- (or nothing is left), or when it held (within STEADY) and d is more than DROP_SHARE of the units before. Anything
--- else counts 0: a repost (more units, lower price), a lower floor, a small drop. Without bands expired listings
--- look the same as sales, so this ranks items; it is not a sales count.
--- Speed (SD.Speed, SD.Build): share = sum of cleared / before over the pairs, hours = their summed gaps; turnover =
--- share / hours, the part of the listed units that clears per hour. It is shrunk toward the median turnover of the
--- item's class (StatsMore.ClassOf; every item when the class has under CLASS_MIN with enough scans) by PRIOR_HOURS
--- hours of that median (never under MIN_TURNOVER, so in a class that hardly ever clears one clearing isn't Fast).
+-- Signal (SD.Drop; inferred, the scans hold no sales): between two scans MIN_GAP..MAX_GAP apart with units listed
+-- before, the drop = before - after - own - the units of the bands that could have run out in the gap
+-- (SD.Expirable), never under 0. New listings between two scans hide sales, the more the longer the gap, and an
+-- expiry looks like a sale, so the drops are not the sales. SD.PerDay turns them into sales a day with a curve fitted
+-- to independent hourly AH data (docs/deal-math.md, Backtests): SCALE x (drops a day) ^ DROP_POWER x (mean hours
+-- between scans) ^ GAP_POWER, at most MAX_TURNS times the units usually listed.
+-- Speed (SD.Speed of a ring, SD.TallySpeed of a tally): turnover = those sales / the units usually listed / 24, the
+-- part of the listed units that sells per hour. It is shrunk toward the median turnover of the item's class over the
+-- rings (StatsMore.ClassOf; every ring when the class has under CLASS_MIN with enough scans, TURNOVER when all of
+-- them are fewer) by PRIOR_HOURS hours of that median (never under MIN_TURNOVER, so in a class that hardly ever
+-- sells one sale isn't Fast). sales = the lower of the turnover and the shrunk one x 24 x the units usually listed:
+-- units the market takes a day, the demand of DealMath. The class only lowers it: an item that sells less than its
+-- class, or never, isn't lifted to it.
 -- Rating, against the class: shrunk / median >= FAST is Fast, >= STEADY_R Steady, >= RARE_R Slow, else Rare; an
--- item that never cleared is Rare. Under MIN_PAIRS pairs or MIN_HOURS watched: "Not enough scans" and no prior.
--- Confidence: low under MED_PAIRS pairs, high from HIGH_PAIRS, else medium. A ring with no entry in FRESH_DAYS is
--- ignored (no rating, no prior) until a new scan.
--- SellChance uses the shrunk turnover x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Speeds, once
+-- item whose units never dropped is Rare. Under MIN_PAIRS pairs or MIN_HOURS watched: "Not enough scans", no prior
+-- and no sales. Confidence: low under MED_PAIRS pairs, high from HIGH_PAIRS, else medium. A ring or tally with no
+-- entry in FRESH_DAYS is ignored (no rating, no prior) until a new scan. The ring answers when it has enough, else
+-- the tally.
+-- SellChance uses the same turnover, read as at least QUIET_SALES a day when the shrunk one allows it, x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Speeds, once
 -- per SellChance.Build), and with no postings of yours reads the chance from it and the units listed in the newest
 -- scan (SellChance.ScanChance).
 local A = AGB
@@ -49,16 +55,19 @@ SD.FRAME_MS = 6 -- profiler ms per frame a pass may take
 SD.RING = 24
 SD.MAX_ITEMS = 500
 SD.MIN_GAP = 5 * 60
-SD.MAX_GAP = 12 * 3600
+SD.MAX_GAP = 26 * 3600 -- a scan a day still pairs up
+SD.BAND_GAP = 12 * 3600 -- longest gap after a scan with bands: past it every band may have run out
 SD.BAND_MIN = { 0, 30 * 60, 2 * 3600, 12 * 3600 } -- least time left of each band (short, medium, long, very long)
-SD.STEADY = 0.02
-SD.DROP_SHARE = 0.1
+SD.SCALE, SD.DROP_POWER, SD.GAP_POWER = 0.067, 1.3, 0.78 -- the sales curve (SD.PerDay)
+SD.MAX_TURNS = 3 -- most times a day the listed units can sell
 SD.MIN_PAIRS, SD.MIN_HOURS = 4, 3
 SD.MED_PAIRS, SD.HIGH_PAIRS = 8, 16
-SD.PRIOR_HOURS = 6
+SD.PRIOR_HOURS = 3
 SD.CLASS_MIN = 3
 SD.FAST, SD.STEADY_R, SD.RARE_R = 1.5, 0.67, 0.25
 SD.MIN_TURNOVER = 0.005 -- floor of a class median: half a percent of the listed units an hour
+SD.TURNOVER = 0.025 -- the median with under CLASS_MIN rings: the usual item sells 60% of its listed units a day
+SD.QUIET_SALES = 1 -- units a day an item sells whose listed units never dropped (docs/deal-math.md, Backtests)
 SD.FRESH_DAYS = 7
 SD.KEEP_DAYS = 60 -- a ring with no entry for this long is dropped at login
 SD.NOT_ENOUGH = L["Not enough scans"]
@@ -225,35 +234,84 @@ function SD.Expirable(a, gap)
   return n
 end
 
--- Units cleared between entries a and b, the hours between them and the units before; nil when they are no pair
--- (too close, too far apart, nothing listed before).
-function SD.Pair(a, b)
-  local gap, before = b[1] - a[1], a[2] or 0
+-- Units gone between two scans gap seconds apart (never under 0), nil when they are no pair (too close, too far
+-- apart, nothing listed before). own: units that went to you or that you cancelled; expirable: SD.Expirable.
+function SD.Drop(gap, before, after, own, expirable)
   if gap < SD.MIN_GAP or gap > SD.MAX_GAP or before <= 0 then return nil end
-  local after, p0, p1 = b[2] or 0, a[3], b[3]
-  local d = before - after - (b[4] or 0) - SD.Expirable(a, gap)
-  local cleared = 0
-  if d > 0 then
-    if after == 0 or (p0 and p1 and p1 > p0) then cleared = d
-    elseif p0 and p1 and p1 >= p0 * (1 - SD.STEADY) and d > before * SD.DROP_SHARE then cleared = d end
-  end
-  return cleared, gap / 3600, before
+  return math.max(0, before - after - own - expirable)
 end
 
--- Raw speed of a ring: { pairs, hours, cleared (units), share, turnover (share / hours, nil without hours), enough,
+-- SD.Drop of the ring entries a and b, with the hours between them and the units before.
+function SD.Pair(a, b)
+  local gap, before = b[1] - a[1], a[2] or 0
+  if a[6] ~= nil and gap > SD.BAND_GAP then return nil end
+  local d = SD.Drop(gap, before, b[2] or 0, b[4] or 0, SD.Expirable(a, gap))
+  if d then return d, gap / 3600, before end
+end
+
+-- Units the market takes a day, from the units dropped over `pairs` pairs of scans lasting `hours` in all, with
+-- `listed` units usually up (see the header).
+function SD.PerDay(dropped, hours, pairs, listed)
+  if dropped <= 0 or hours <= 0 then return 0 end
+  local n = SD.SCALE * (dropped / hours * 24) ^ SD.DROP_POWER * (hours / pairs) ^ SD.GAP_POWER
+  return math.min(n, SD.MAX_TURNS * listed)
+end
+
+-- Fills in a speed's mean (units usually listed), turnover (nil without pairs) and enough from its sums.
+local function sum(s)
+  if s.pairs > 0 then
+    s.mean = s.before / s.pairs
+    s.turnover = SD.PerDay(s.dropped, s.hours, s.pairs, s.mean) / s.mean / 24
+  end
+  s.enough = s.pairs >= SD.MIN_PAIRS and s.hours >= SD.MIN_HOURS
+  return s
+end
+
+-- Raw speed of a ring: { pairs, hours, before and dropped (units, summed over the pairs), mean, turnover, enough,
 -- listed (units in the newest entry), lastT (its time) }.
 function SD.Speed(ring)
   local last = ring[#ring]
-  local s = { pairs = 0, hours = 0, cleared = 0, share = 0, listed = last and last[2] or 0, lastT = last and last[1] }
+  local s = { pairs = 0, hours = 0, before = 0, dropped = 0, listed = last and last[2] or 0, lastT = last and last[1] }
   for i = 2, #ring do
-    local c, h, before = SD.Pair(ring[i - 1], ring[i])
-    if c then
-      s.pairs, s.hours, s.cleared, s.share = s.pairs + 1, s.hours + h, s.cleared + c, s.share + c / before
-    end
+    local d, h, before = SD.Pair(ring[i - 1], ring[i])
+    if d then s.pairs, s.hours, s.before, s.dropped = s.pairs + 1, s.hours + h, s.before + before, s.dropped + d end
   end
-  s.turnover = s.hours > 0 and s.share / s.hours or nil
-  s.enough = s.pairs >= SD.MIN_PAIRS and s.hours >= SD.MIN_HOURS
-  return s
+  return sum(s)
+end
+
+-- The numbers of a tally: t, units, pairs, hours, before, dropped (nil for a damaged one).
+local function readTally(str)
+  local t, q, n, h, l, d = tostring(str):match("^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+)$")
+  t, q, n, h, l, d = tonumber(t), tonumber(q), tonumber(n), tonumber(h), tonumber(l), tonumber(d)
+  if t and q and n and h and l and d then return t, q, n, h, l, d end
+end
+
+-- The tally `str` (nil: a new one) with a scan at `now` that listed q units; own: the item's SD.OwnUnits list.
+-- Returned as it was when the scan adds nothing.
+function SD.AddTally(str, now, q, own)
+  local t, before, n, h, l, d
+  if str then t, before, n, h, l, d = readTally(str) end
+  if not t then return q > 0 and ("%d,%.0f,0,0,0,0"):format(now, q) or nil end
+  if now - t < SD.MIN_GAP or (q == 0 and before == 0) then return str end
+  local o = 0
+  for _, u in ipairs(own or {}) do
+    if u[1] > t and u[1] <= now then o = o + u[2] end
+  end
+  local drop = SD.Drop(now - t, before, q, o, 0)
+  if drop then
+    if n >= SD.RING then
+      local k = (SD.RING - 1) / n
+      n, h, l, d = SD.RING - 1, h * k, l * k, d * k
+    end
+    n, h, l, d = n + 1, h + (now - t) / 3600, l + before, d + drop
+  end
+  return ("%d,%.0f,%d,%.4g,%.6g,%.6g"):format(now, q, n, h, l, d)
+end
+
+-- SD.Speed of a tally; nil for a damaged one.
+function SD.TallySpeed(str)
+  local t, q, n, h, l, d = readTally(str)
+  return t and sum({ pairs = n, hours = h, before = l, dropped = d, listed = q, lastT = t }) or nil
 end
 
 local function median(t)
@@ -263,9 +321,9 @@ local function median(t)
   return n % 2 == 1 and t[(n + 1) / 2] or (t[n / 2] + t[n / 2 + 1]) / 2
 end
 
--- Rating of a ring's speed against its class median (see the header; med >= MIN_TURNOVER).
+-- Rating of a speed against its class median (see the header; med >= MIN_TURNOVER).
 function SD.Rate(s, med)
-  if s.cleared == 0 then return L["Rare"] end
+  if s.dropped == 0 then return L["Rare"] end
   local r = s.shrunk / med
   if r >= SD.FAST then return L["Fast"] end
   if r >= SD.STEADY_R then return L["Steady"] end
@@ -279,50 +337,65 @@ function SD.Confidence(pairs)
   return L["medium"]
 end
 
--- Speeds of every item with a fresh ring in `house` (last entry within FRESH_DAYS of now): { [itemID] = SD.Speed
--- plus rating, confidence (nil when not enough), shrunk, median (of its group), prior (shrunk x 24, per unit-day;
--- nil when not enough) }. Cached per house until the next stored scan or the next hour.
+-- Speeds of every item with a fresh ring or tally in `house` (last entry within FRESH_DAYS of now): { [itemID] =
+-- SD.Speed plus rating, confidence (nil when not enough), shrunk, median (of its group), prior (see the header, per
+-- unit-day) and sales (units a day), the last four nil when not enough }. Index it by item id: a tally is read when
+-- its item is first asked for. Cached per house until the next stored scan or the next hour.
 local cache = {}
 function SD.Build(db, house, now)
   now = now or time()
   local hour = math.floor(now / 3600)
   local c = cache[house]
   if c and c.db == db and c.ver == SD.version and c.hour == hour then return c.v end
-  local out, byClass, all = {}, {}, {}
+  local out, meds, byClass, all = {}, {}, {}, {}
   local SM = A.StatsMore
   local cut = now - SD.FRESH_DAYS * 86400
+  local tallies = type(db.scanAll) == "table" and db.scanAll[house] or {}
+  local function tally(id)
+    local s = tallies[id] and SD.TallySpeed(tallies[id])
+    return s and s.lastT >= cut and s or nil
+  end
   for id, ring in pairs(type(db.scanDiff) == "table" and db.scanDiff[house] or {}) do
     local last = ring[#ring]
     if last and last[1] >= cut then
       local s = SD.Speed(ring)
-      out[id] = s
       if s.enough then
-        local classID = SM and SM.ClassOf(id)
-        s.class = classID or false
         all[#all + 1] = s.turnover
+        local classID = SM and SM.ClassOf(id)
         if classID then
           local l = byClass[classID]
           if not l then l = {}; byClass[classID] = l end
           l[#l + 1] = s.turnover
         end
+      else
+        local whole = tally(id)
+        if whole and whole.enough then s = whole end
       end
+      out[id] = s
     end
   end
-  local meds = {}
   for cl, l in pairs(byClass) do
     if #l >= SD.CLASS_MIN then meds[cl] = median(l) end
   end
-  local allMed = median(all)
-  for _, s in pairs(out) do
-    if s.enough then
-      local med = math.max((s.class and meds[s.class]) or allMed or 0, SD.MIN_TURNOVER)
-      s.median = med
-      s.shrunk = (s.share + SD.PRIOR_HOURS * med) / (s.hours + SD.PRIOR_HOURS)
-      s.rating, s.confidence, s.prior = SD.Rate(s, med), SD.Confidence(s.pairs), s.shrunk * 24
-    else
-      s.rating = SD.NOT_ENOUGH
-    end
+  local allMed = #all >= SD.CLASS_MIN and median(all) or SD.TURNOVER
+  local function rate(id, s)
+    if not s.enough then s.rating = SD.NOT_ENOUGH; return s end
+    local classID = SM and SM.ClassOf(id)
+    local med = math.max(classID and meds[classID] or allMed, SD.MIN_TURNOVER)
+    s.median = med
+    s.shrunk = (s.turnover * s.hours + SD.PRIOR_HOURS * med) / (s.hours + SD.PRIOR_HOURS)
+    s.rating, s.confidence = SD.Rate(s, med), SD.Confidence(s.pairs)
+    s.prior = math.min(s.shrunk, math.max(s.turnover, SD.QUIET_SALES / s.mean / 24)) * 24
+    s.sales = math.min(s.shrunk, s.turnover) * 24 * s.mean
+    return s
   end
+  for id, s in pairs(out) do rate(id, s) end
+  setmetatable(out, { __index = function(t, id)
+    local s = tally(id)
+    if not s then return nil end
+    rawset(t, id, rate(id, s))
+    return s
+  end })
   cache[house] = { db = db, ver = SD.version, hour = hour, v = out }
   return out
 end
@@ -332,8 +405,11 @@ end
 function SD.Speeds(db, ah, now)
   if not A.Modules.On("scanspeed") then return nil end
   db = db or (A.DB.ready and A.DB.Get())
-  if type(db) ~= "table" or type(db.scanDiff) ~= "table" or next(db.scanDiff) == nil then return nil end
-  return SD.Build(db, SD.House(ah), now)
+  if type(db) ~= "table" then return nil end
+  local function stored(k) return type(db[k]) == "table" and next(db[k]) ~= nil end
+  if not (stored("scanDiff") or stored("scanAll")) then return nil end
+  local house = SD.House(ah)
+  return SD.Build(db, house, now)
 end
 
 -- The scan speed of one item at an AH (an SD.Build entry), nil without a fresh stored scan or while the module is
@@ -344,10 +420,17 @@ function SD.Get(itemID, opts)
   return sp and sp[itemID] or nil
 end
 
--- "Fast (inferred, low confidence)", short: "Fast (inferred, low)"; "Not enough scans" (s: SD.Get).
+-- "Fast, ~120 a day (inferred, low confidence)", short: "Fast, ~120 a day (inferred, low)"; "Not enough scans" (s:
+-- SD.Get). No sales a day for an item whose units never dropped: that number is only its class's.
 function SD.Text(s, short)
   if not s.confidence then return s.rating end
-  return (short and L["%s (inferred, %s)"] or L["%s (inferred, %s confidence)"]):format(s.rating, s.confidence)
+  local rating = s.rating
+  if s.sales and s.dropped > 0 then
+    local n = U.Round(s.sales)
+    n = s.sales < 10 and ("%.1f"):format(s.sales) or (BreakUpLargeNumbers and BreakUpLargeNumbers(n)) or tostring(n)
+    rating = L["%s, ~%s a day"]:format(rating, n)
+  end
+  return (short and L["%s (inferred, %s)"] or L["%s (inferred, %s confidence)"]):format(rating, s.confidence)
 end
 
 -- ## Recorder
@@ -379,7 +462,7 @@ function SD.Run(scan)
   local lastAt = st.lastAt[house]
   if lastAt and now >= lastAt and now - lastAt < SD.MIN_GAP then return end
   local tracked = SD.Tracked(db, now)
-  if not next(tracked) then return end
+  local own = SD.OwnUnits(db, now - SD.MAX_GAP)
   st.running = true
   local full = scan.family == "full"
   local agg, i, n = {}, 1, scan.n
@@ -391,16 +474,16 @@ function SD.Run(scan)
     local j = i
     while j <= last do
       local id, q, p = H.ScanRow(scan, j)
-      if id and tracked[id] then
+      if id then
         local a = agg[id]
         if not a then
           a = { q = 0 }
-          if full then a.l, a.b = 0, { 0, 0, 0, 0 } end
+          if full and tracked[id] then a.l, a.b = 0, { 0, 0, 0, 0 } end
           agg[id] = a
         end
         a.q = a.q + q
         if p and (not a.p or p < a.p) then a.p = p end
-        if full then
+        if a.l then
           a.l = a.l + 1
           local band = a.b and H.ScanBand(scan, j)
           if band then a.b[band] = a.b[band] + q else a.b = nil end
@@ -411,29 +494,58 @@ function SD.Run(scan)
     end
     i = j
     if i <= n then return SD.after(step) end
-    local ok, err = pcall(function()
-      local whole = SD.WholeScan(db, house, scan.family or "incremental", n)
-      if SD.Commit(db, house, agg, tracked, now, SD.OwnUnits(db, now - SD.MAX_GAP), whole) > 0 then
+    -- the tallies, over as many frames as they need, then the rings
+    local ids, k, whole, tallies = {}, 1, nil, nil
+    local function store()
+      local ok, more = pcall(function()
+        if not tallies then
+          whole = SD.WholeScan(db, house, scan.family or "incremental", n)
+          db.scanAll = type(db.scanAll) == "table" and db.scanAll or {}
+          tallies = db.scanAll[house] or {}
+          db.scanAll[house] = tallies
+          for id in pairs(agg) do ids[#ids + 1] = id end
+          if whole then
+            for id in pairs(tallies) do
+              if not agg[id] then ids[#ids + 1] = id end
+            end
+          end
+        end
+        local stopAt, lastK = clock and clock() + SD.FRAME_MS, math.min(k + SD.BATCH - 1, #ids)
+        while k <= lastK do
+          local id = ids[k]
+          tallies[id] = SD.AddTally(tallies[id], now, agg[id] and agg[id].q or 0, own[id])
+          k = k + 1
+          if stopAt and clock() >= stopAt then break end
+        end
+        if k <= #ids then return true end
+        SD.Commit(db, house, agg, tracked, now, own, whole)
+        A.PriceHours.AddScan(db, house, agg, tracked, now)
+        SD.version = SD.version + 1
         st.lastAt[house] = now
         if A.Data then A.Data.Changed() end
-      end
-    end)
-    if not ok then A.LogError("scan speed", err) end
-    finish(st)
+      end)
+      if not ok then A.LogError("scan speed", more) end
+      if ok and more then return SD.after(store) end
+      finish(st)
+    end
+    SD.after(store)
   end
   SD.after(step)
 end
 
--- Drop rings with no entry in KEEP_DAYS days (items no longer tracked); houses left empty go too.
+-- Drop rings and tallies with no entry in KEEP_DAYS days; houses left empty go too.
 function SD.Prune(db, now)
   local cut = now - SD.KEEP_DAYS * 86400
-  for house, rings in pairs(type(db.scanDiff) == "table" and db.scanDiff or {}) do
-    for id, ring in pairs(rings) do
-      local last = ring[#ring]
-      if not last or last[1] < cut then rings[id] = nil end
+  local function prune(all, lastT)
+    for house, items in pairs(type(all) == "table" and all or {}) do
+      for id, v in pairs(items) do
+        if (lastT(v) or 0) < cut then items[id] = nil end
+      end
+      if not next(items) then all[house] = nil end
     end
-    if not next(rings) then db.scanDiff[house] = nil end
   end
+  prune(db.scanDiff, function(ring) return ring[#ring] and ring[#ring][1] end)
+  prune(db.scanAll, function(str) return tonumber(tostring(str):match("^%d+")) end)
   SD.version = SD.version + 1
 end
 

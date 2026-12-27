@@ -38,7 +38,7 @@ M.LIST = {
     uses = { { "market", L["no Market button"] } } },
 
   { key = "sniper", group = "tools", label = L["Sniper"], tool = "snipe",
-    note = L["The Sniper tab, its keys and Plan's buy rows.\nDisenchant and Vendor use it to search the AH."] },
+    note = L["The Sniper, its keys, Plan's buy rows and the AH panel's Flip and Mass buy tabs.\nDisenchant and Vendor use it to search the AH."] },
   { key = "crafts", group = "tools", label = L["Crafts"], tool = "crafts", page = "levelup",
     note = L["The Crafts tab, the Level up tab, Plan's craft rows, its Auctionator List and the \"worth more as\" tooltip line."] },
   { key = "disenchant", group = "tools", label = L["Disenchant"], tool = "de",

@@ -60,7 +60,7 @@ H.TOPICS = {
   } },
   { key = "sniper", title = L["Sniper buying"], q = {
     { q = L["Where is the Sniper?"],
-      a = L["Turn on Goblinomics. At the AH, the panel has a Sniper tab."],
+      a = L["Turn on Goblinomics, then open Sniper in the window.\nAt the AH, the panel's Flip tab shows one deal at a time: what to buy, how many, and what to list it at."],
       link = { settings = "market", tab = "sniper" } },
     { q = L["Does it buy on its own?"],
       a = L["Never. Each press does one thing: Scan runs one search, Buy checks the listing again, Confirm buys it."] },

@@ -3897,4 +3897,6 @@ AGB.AddLocale({ "zhTW" }, function(L)
   L["No scan yesterday, so a low price now may be the new price. Deals show again with a scan each day."] = "昨天沒有掃描，現在的低價可能就是新的價格。每天掃描一次，好價就會再次顯示。"
   L["Nothing is cheap enough now. Look again after the next scan."] = "現在沒有足夠便宜的物品。下次掃描後再來看。"
   L["None sold between your scans."] = "兩次掃描之間沒有售出。"
+  L["other versions"] = "其他版本"
+  L["Only other versions are listed."] = "只有其他版本在售。"
 end)

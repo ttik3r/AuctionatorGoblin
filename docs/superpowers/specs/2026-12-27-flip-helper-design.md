@@ -13,7 +13,7 @@ A **Flip** tab on the AH panel, in place of its Sniper tab: what to buy, how man
 
 - **List at** = `DealMath.SellPrice(q, true)`, lowered to 1c under the first price level where the units standing before you reach `PriceLevels.WALL_HOURS` of sales. Sales unknown: 1c under the cheapest listing left. A search cut short: never above the last price it showed.
 - **Max price** = the lower of the usual price times the buy share (`Sniper.DefaultPct`) and the list price after the cut less a `MIN_MARGIN` of 10%. A wall that lowers the list price lowers the max with it.
-- **Quantity**: of the cheapest listings at or under the max, the number with the most profit, at most one day of sales less what you hold, and what the Sniper's budget and per-purchase cap pay for. Sales unknown: one.
+- **Quantity**: of the cheapest listings at or under the max, the number with the most profit, at most one day of sales less what you hold or bought here in the last day (bought units wait in the mail, unseen), and what the Sniper's budget and per-purchase cap pay for. Sales unknown: one.
 - **Deals** ("Worth checking"): `SniperPicks.Shown` and `SniperPicks.Small` (the same walk's deals under the Sniper's profit per unit), judged by the profit of the whole deal. Low-trust deals follow the Sniper's setting.
 - **No deal**: the list says why (`SniperPicks.Blind`): no scan today, none the day before (a low price may be the new price), or nothing cheap enough.
 - **Near max price** and **Not now**: watched and flipped items, and what you checked this session.
@@ -21,11 +21,11 @@ A **Flip** tab on the AH panel, in place of its Sniper tab: what to buy, how man
 
 ## Mass buy additions
 
-`Start` takes `owner`; `Status` returns `owner`, `book` (every listing of other sellers the search showed) and `full`; `Revise(qty, max)` changes the order while no purchase is out. The Mass buy tab shows no run that has an owner, and Flip does not start over an active Mass buy run.
+`Start` takes `owner`; `Status` returns `owner`, `book` (every listing of other sellers the search showed) and `full`; `Revise(qty, max)` changes the order while no purchase is out; `plain` leaves out gear with a price key of its own (random suffixes), which the item's price does not judge. A run with an owner takes only its owner's presses. The Mass buy tab shows no run that has an owner, and Flip does not start over an active Mass buy run.
 
 ## Last 24 hours: `Recorder/PriceHours.lua`
 
-The lowest price of each hour of the last 24, from every scan, for the tracked items and the deals: `AGB_DB.priceHours[house][itemID] = "newest hour;low,low,..."`, at most `MAX_ITEMS` a house, dropped after a day. Hours with no scan are striped.
+The lowest price of each hour of the last 24, from every scan, for the tracked items and the deals: `AGB_DB.priceHours[house][itemID] = "newest hour;low,low,..."`, at most `MAX_ITEMS` a house (tracked items and deals before small deals), dropped after a day. Hours with no scan are striped.
 
 ## Panel
 

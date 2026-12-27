@@ -29,7 +29,7 @@
 --                   stock and the minute at once.
 --   Small()         the deals of the last walk that make a profit under opts.minProfit per unit (st.lowProfit), as Compute
 --                   rows, unsorted: the Flip tab judges a deal by its whole quantity. The table is the memo's: do not change it.
---   WalkIDs()       { [itemID] = true } of every deal of the last walk, small ones too (Recorder/PriceHours.lua)
+--   WalkIDs()       two sets, { [itemID] = true }: the deals of the last walk and its small ones (Recorder/PriceHours.lua)
 --   Blind()         why the last walk could find no deal: "stale" (most items have no price today), "gap" (most were not
 --                   scanned the day before, so a low price may have held since) or nil
 --   Subscribe(fn)   fn() after every finished walk (a page shows the new picks).
@@ -337,11 +337,10 @@ function P.Blind()
 end
 
 function P.WalkIDs()
-  local out = {}
-  for _, list in ipairs(scanMemo and { scanMemo.cands, scanMemo.small } or {}) do
-    for _, cand in ipairs(list) do out[cand.itemID] = true end
-  end
-  return out
+  local deals, small = {}, {}
+  for _, cand in ipairs(scanMemo and scanMemo.cands or {}) do deals[cand.itemID] = true end
+  for _, cand in ipairs(scanMemo and scanMemo.small or {}) do small[cand.itemID] = true end
+  return deals, small
 end
 
 -- The trust of a deal (Trust.Assess at the open AH, at the price now and the Sniper's cut), kept on the row as row.trust.

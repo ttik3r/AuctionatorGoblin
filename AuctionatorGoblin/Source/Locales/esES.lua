@@ -3817,7 +3817,7 @@ AGB.AddLocale({ "esES", "esMX" }, function(L)
   L["State"] = "Estado"
   -- UI/FlipPane.lua
   L["%d worth checking"] = "%d por comprobar"
-  L["%d%% on what you pay, after the AH cut"] = "%d%% sobre lo que pagas, tras la comisión de la CS"
+  L["%d%% on what you pay, after the AH cut"] = "%d%% sobre lo que pagas, tras comisión"
   L["%s: about %s sold a day"] = "%s: unos %s vendidos al día"
   L["1c under a wall of %d"] = "1c por debajo de un muro de %d"
   L["After the AH cut"] = "Tras la comisión de la CS"
@@ -3848,7 +3848,7 @@ AGB.AddLocale({ "esES", "esMX" }, function(L)
   L["No deal to check"] = "Nada que comprobar"
   L["No deal to check."] = "No hay ofertas que comprobar."
   L["No scan in this hour"] = "Sin escaneo a esta hora"
-  L["No scan yesterday: too unsure to buy."] = "Ayer no hubo escaneo: comprar es muy arriesgado."
+  L["No scan yesterday: too unsure to buy."] = "Ayer no hubo escaneo: es arriesgado."
   L["No usual price for this item yet."] = "Este objeto aún no tiene precio habitual."
   L["No wall in the way"] = "Ningún muro por delante"
   L["Nobody else sells it now."] = "Nadie más lo vende ahora."
@@ -3897,4 +3897,6 @@ AGB.AddLocale({ "esES", "esMX" }, function(L)
   L["No scan yesterday, so a low price now may be the new price. Deals show again with a scan each day."] = "Ayer no hubo escaneo, así que un precio bajo ahora puede ser el nuevo precio. Las ofertas vuelven con un escaneo al día."
   L["Nothing is cheap enough now. Look again after the next scan."] = "Nada es lo bastante barato ahora. Vuelve a mirar tras el próximo escaneo."
   L["None sold between your scans."] = "No se vendió ninguno entre tus escaneos."
+  L["other versions"] = "otras versiones"
+  L["Only other versions are listed."] = "Solo hay otras versiones a la venta."
 end)

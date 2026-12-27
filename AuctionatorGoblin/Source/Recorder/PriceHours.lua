@@ -6,7 +6,8 @@
 -- per hour before it back to the first one seen (at most HOURS); an hour with no scan is empty. house: ScanDiff.House().
 --
 -- API
---   AddScan(db, house, agg, tracked, now)   the lows of a scan. agg: { [itemID] = { p = lowest price } }
+--   AddScan(db, house, agg, tracked, now)   the lows of a scan. agg: { [itemID] = { p = lowest price } }. In a full house the
+--                          tracked items and the deals take the place of the rest; the small deals get what is left
 --   Add(db, house, agg, ids, now)           the same for the items of ids ({ [itemID] = true }) alone
 --   Read(entry, now)       HOURS cells, now last: copper, or false for an hour with no scan
 --   Get(itemID, ah, now)   Read of the item at an AH, nil when none of its hours has a price
@@ -77,8 +78,19 @@ end
 
 function PH.AddScan(db, house, agg, tracked, now)
   if not A.Modules.On("sniper") then return end
-  PH.Add(db, house, agg, tracked, now)
-  PH.Add(db, house, agg, A.SniperPicks.WalkIDs(), now)
+  local first, small = A.SniperPicks.WalkIDs()
+  for id in pairs(tracked) do first[id] = true end
+  local items = type(db.priceHours) == "table" and db.priceHours[house]
+  if type(items) == "table" then
+    local n = pruneHouse(items, now)
+    for id in pairs(first) do if agg[id] and not items[id] then n = n + 1 end end
+    for id in pairs(items) do
+      if n <= PH.MAX_ITEMS then break end
+      if not first[id] then items[id] = nil; n = n - 1 end
+    end
+  end
+  PH.Add(db, house, agg, first, now)
+  PH.Add(db, house, agg, small, now)
 end
 
 function PH.Get(itemID, ah, now)

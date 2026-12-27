@@ -15,7 +15,7 @@
 --   Choose(m, rows, o)     the plan. rows: { unit, qty, buyout }, cheapest first; o: { cap, budget, commodity, truncated }.
 --                          { qty, cost, top, low, list, wall, ahead, hours, back (after the cut), profit, max, verdict, why }
 --                          verdict: "buy", "wait" (the cheapest is up to NEAR over the max) or "skip" with why: "held",
---                          "idle" (never sells), "none", "dear", "gold", "margin" or DealMath's reason for no safe price
+--                          "idle" (never sells), "none", "version" (gear: only versions with a price of their own), "dear", "gold", "margin" or DealMath's reason for no safe price
 --   Groups(now)            { check = rows, wait = rows, skip = rows } of { itemID, view }
 --   View(itemID, now)      one deal: { itemID, kind ("check" | "buy" | "wait" | "skip"), why, usual, current, age (days), max,
 --                          list, each, volume, perDay, held, cap, trust, plan, t (time of the check), bought, spent, done
@@ -44,13 +44,15 @@ F.FRESH = 600         -- seconds a check stands
 F.FRESH_AWAY = 43200  -- with the AH closed
 
 local results = {} -- [itemID] = { t (time()), m, plan, cap (at the start), done = { qty, spent } }
+local bought = {}  -- [itemID] = { base (held before), qty, t }: what Flip bought this session, for F.DAYS
+local counted = 0  -- units of the run already in it
 local memo
 local callbacks = {}
 
 function F.OnUpdate(fn) callbacks[#callbacks + 1] = fn end
 local function fire(kind) for _, fn in ipairs(callbacks) do pcall(fn, kind) end end
 
-function F.Clear() results, memo = {}, nil end
+function F.Clear() results, memo, bought, counted = {}, nil, {}, 0 end
 
 -- ## The plan -------------------------------------------------------------------------------------------
 
@@ -135,9 +137,22 @@ local function market(itemID, now)
     pct = Sn.DefaultPct(), perDay = perDay }
 end
 
+-- What you have of an item. Bought units count at once: they wait in the mail, which Held reads only once it is opened.
+local function heldOf(itemID, now)
+  local held, b = A.SniperPicks.Held(itemID, nil, now) or 0, bought[itemID]
+  if b and now - b.t >= F.DAYS * 86400 then bought[itemID], b = nil, nil end
+  return b and math.max(held, b.base + b.qty) or held, b
+end
+
+local function count(itemID, qty, now)
+  local held, b = heldOf(itemID, now)
+  if not b then b = { base = held, qty = 0 }; bought[itemID] = b end
+  b.qty, b.t = b.qty + qty, now
+end
+
 -- Units a flip may still hold: F.DAYS of sales (one when unknown) less what you have. Returns it and what you have.
 local function capOf(m, now)
-  local held = A.SniperPicks.Held(m.itemID, nil, now) or 0
+  local held = heldOf(m.itemID, now)
   local day = m.perDay and m.perDay > 0 and math.max(1, math.floor(m.perDay * F.DAYS + 0.5)) or 1
   return math.min(A.MassBuy.MAX_QTY, math.max(0, day - held)), held
 end
@@ -299,8 +314,9 @@ function F.Groups(now)
   local g = { check = {}, wait = {}, skip = {} }
   if not (A.DB.ready and A.Modules.On("sniper")) then return g end
   local shown, small = A.SniperPicks.Shown(), A.SniperPicks.Small()
+  -- shown[1], not shown: P.Shown filters into a new table on every call
   local sig = table.concat({ tostring(A.DB.Get()), A.Data.version, tostring((A.History.Stamp())), math.floor(now / 60),
-    tostring(shown), #shown, tostring(small), #small, tostring(A.Sniper.Ready()) }, ":")
+    tostring(shown[1]), #shown, tostring(small), #small, tostring(A.Sniper.Ready()) }, ":")
   if not (memo and memo.sig == sig) then memo = base(now); memo.sig = sig end
   local counts = { wait = 0, skip = 0 }
   local function put(d, checked)
@@ -367,7 +383,7 @@ local function check(itemID)
   local max = m and F.MaxPrice(m, m.list) or 0
   if max < 1 then return false, L["No usual price for this item yet."] end
   local cap = capOf(m, now)
-  return A.MassBuy.Start({ itemID = itemID, qty = math.max(1, cap), max = max, owner = F.OWNER })
+  return A.MassBuy.Start({ itemID = itemID, qty = math.max(1, cap), max = max, owner = F.OWNER, plain = true })
 end
 
 function F.Press(itemID)
@@ -377,8 +393,8 @@ function F.Press(itemID)
   if step == "next" then return true, "next", info end
   if not A.Sniper.Ready() then return false, A.Modules.On("sniper") and L["AH is closed"] or L["Sniper is off"] end
   local st = MB.Status()
-  if st.active and st.owner ~= F.OWNER then return false, L["Stop the Mass buy run first."] end
-  if runOf(itemID) and st.active then return MB.Press() end
+  if (st.active or st.ended == "none") and st.owner ~= F.OWNER then return false, L["Stop the Mass buy run first."] end
+  if runOf(itemID) and st.active then return MB.Press(F.OWNER) end
   return check(itemID)
 end
 
@@ -393,6 +409,7 @@ local function settle(st)
   local cap = math.max(0, r.cap - st.bought)
   r.t, r.m = now, m
   local plan = F.Choose(m, st.book or {}, { cap = cap, budget = budget(), commodity = st.commodity, truncated = st.full == false })
+  if plan.why == "none" and (st.versions or 0) > 0 then plan.why = "version" end
   r.plan = plan
   results[id] = r
   if plan.qty > 0 then A.MassBuy.Revise(plan.qty, plan.top) else A.MassBuy.Stop() end
@@ -402,9 +419,12 @@ A.MassBuy.OnUpdate(function(kind)
   local st = A.MassBuy.Status()
   if st.owner ~= F.OWNER then return end
   local r = results[st.itemID]
-  if kind == "results" then settle(st)
-  elseif kind == "bought" and r then
-    r.t, r.done = time(), { qty = st.bought, spent = st.spent }
+  if kind == "start" then counted = 0
+  elseif kind == "results" then settle(st)
+  elseif kind == "bought" then
+    count(st.itemID, st.bought - counted, time())
+    counted = st.bought
+    if r then r.t, r.done = time(), { qty = st.bought, spent = st.spent } end
   end
   fire(kind)
 end)

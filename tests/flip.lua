@@ -60,7 +60,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Hourly lows ------------------------------------------------------------------------------------
   fresh()
-  local db = A.DB.Get()
+  local db, P0 = A.DB.Get(), A.SniperPicks
   local H = 3600
   local t0 = math.floor(NOW / H) * H
   PH.Add(db, "h", { [7] = { q = 5, p = 100 } }, { [7] = true }, t0 - 3 * H)
@@ -80,6 +80,14 @@ return function(A, eq, fresh, NOW)
   local n = 0
   for _ in pairs(db.priceHours.h) do n = n + 1 end
   eq(n <= PH.MAX_ITEMS, true, "hours: capped")
+  -- a full house: tracked items and deals take the place of the small deals
+  local WI = P0.WalkIDs
+  P0.WalkIDs = function() return { [9001] = true }, { [1] = true } end
+  PH.AddScan(db, "h", { [9001] = { q = 1, p = 77 }, [9002] = { q = 1, p = 88 } }, { [9002] = true }, t0)
+  P0.WalkIDs = WI
+  eq(db.priceHours.h[9001] ~= nil, true, "hours: a deal gets in when full"); eq(db.priceHours.h[9002] ~= nil, true, "hours: a tracked item too")
+  n = 0; for _ in pairs(db.priceHours.h) do n = n + 1 end
+  eq(n, PH.MAX_ITEMS, "hours: still capped")
   eq(PH.Read("garbage", t0)[24], false, "hours: a damaged entry reads as no data")
 
   -- ## The run: check, buy, confirm, with the AH mocked ------------------------------------------------------
@@ -195,7 +203,69 @@ return function(A, eq, fresh, NOW)
   eq(F.View(100).done.qty, 60, "bought 60")
   P.Held = function() return 0 end
 
+  -- bought units wait in the mail, where Held does not see them: a new check does not buy the day again
+  local function buyAll(id, unit, qty)
+    F.Press(id); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", unit, unit * qty); F.Press(id)
+    A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  end
+  open()
+  shown = { item(100, { perDay = 20 }) }
+  book[100] = list({ 2600, 20 }, { 5000, 9 })
+  F.Press(100); answer(100); buyAll(100, 2600, 20)
+  eq(F.View(100).done.qty, 20, "bought the day's 20")
+  clock = clock + F.FRESH + 1
+  F.Press(100); answer(100)
+  eq(F.View(100).plan.qty, 0, "checked again: the day is bought already"); eq(F.View(100).plan.why, "held", "it says so")
+  P.Held = function() return 20 end; clock = clock + F.FRESH + 1
+  eq(F.View(100).held, 20, "the mail opened: the units count once"); P.Held = function() return 0 end
+  clock = clock + 86400; eq(F.View(100).cap, 20, "a day later: another day of sales")
+
+  -- the price went up but is still under the max: the plan it shows can be bought
+  open()
+  shown = { item(100), item(101) }
+  book[100] = list({ 2600, 40 })
+  F.Press(100); answer(100); eq(F.View(100).plan.top, 2600, "first check: 2600")
+  clock = clock + MB.STALE + 1; book[100] = list({ 2900, 40 })
+  F.Press(100); answer(100)
+  eq(F.View(100).kind, "buy", "searched again: still a buy"); eq(F.Step(100), "buy", "and the button buys it")
+  F.Press(100); eq(calls[#calls], "startc:100:40", "at the new price")
+
+  -- gear: a version with a price of its own is not judged by the item's
+  open()
+  local DK = A.History.DBKeyForItem
+  A.History.DBKeyForItem = function(l) return l == "whale" and "gr:400:7" or "400" end
+  C_AuctionHouse.GetNumItemSearchResults = function(k) return #(book[k.itemID] or {}) end
+  C_AuctionHouse.GetItemSearchResultInfo = function(k, i) return book[k.itemID][i] end
+  C_AuctionHouse.HasFullItemSearchResults = function() return true end
+  local function gear(auctionID, buyout, link) return { auctionID = auctionID, buyoutAmount = buyout, quantity = 1, itemLink = link } end
+  shown = { item(400, { price = 10000, safe = 9800, current = 5000, perDay = 3 }) }
+  book[400] = { gear(1, 5000, "whale"), gear(2, 6000, "plain") }
+  F.Press(400); A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 400 })
+  eq(F.View(400).plan.qty, 1, "gear: only the plain one"); eq(F.View(400).plan.cost, 6000, "gear: at its own price")
+  eq(#MB.Status().listings, 1, "gear: the run cannot buy the version either")
+  open(); book[400] = { gear(1, 5000, "whale") }
+  F.Press(400); A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 400 })
+  eq(F.View(400).plan.why, "version", "gear: only versions listed, it says so"); eq(MB.Status().active, false, "gear: nothing to buy ends the run")
+  A.History.DBKeyForItem = DK
+
+  -- the list is built once while nothing changed, also with risky deals hidden (a new table of the same rows)
+  open()
+  local rows2 = { item(100), item(101) }
+  P.Shown = function() return { rows2[1], rows2[2] }, {}, 0 end
+  local first = F.Groups().check[1]
+  eq(first and first.view == F.Groups().check[1].view, true, "list: kept between two reads")
+  P.Shown = function() return shown, {}, 0 end
+
   -- the owner keeps Flip and the Mass buy tab apart
+  open()
+  shown = { item(100) }; book[100] = list({ 2600, 40 })
+  F.Press(100); answer(100)
+  eq((MB.Press()), false, "the Mass buy key buys no Flip plan"); eq((MB.WheelPress(1)), false, "nor does its wheel")
+  eq(count("startc:"), 0, "no purchase asked for")
+  MB.Clear(); book[300] = list({ 900, 5 })
+  MB.Start({ itemID = 300, qty = 5, max = 100 }); answer(300)
+  eq(MB.Status().ended, "none", "a Mass buy order with nothing in range waits")
+  eq((F.Press(100)), false, "a check does not replace it"); eq(MB.Status().itemID, 300, "the order stays")
   open()
   book[300] = list({ 90, 5 })
   MB.Start({ itemID = 300, qty = 5, max = 100 }); answer(300)

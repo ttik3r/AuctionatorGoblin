@@ -21,6 +21,7 @@ local GROUPS = { { "check", L["Worth checking"] }, { "wait", L["Near the max pri
 local WHY = {
   held = { L["held"], L["You hold a day of sales already."] },
   idle = { L["no sales"], L["None sold between your scans."] },
+  version = { L["other versions"], L["Only other versions are listed."] },
   none = { L["none listed"], L["Nobody else sells it now."] },
   dear = { L["too dear"], L["It costs too much to resell."] },
   gold = { L["no gold"], L["One costs more than you may spend."] },

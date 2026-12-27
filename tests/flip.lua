@@ -216,9 +216,10 @@ return function(A, eq, fresh, NOW)
   clock = clock + F.FRESH + 1
   F.Press(100); answer(100)
   eq(F.View(100).plan.qty, 0, "checked again: the day is bought already"); eq(F.View(100).plan.why, "held", "it says so")
-  P.Held = function() return 20 end; clock = clock + F.FRESH + 1
-  eq(F.View(100).held, 20, "the mail opened: the units count once"); P.Held = function() return 0 end
-  clock = clock + 86400; eq(F.View(100).cap, 20, "a day later: another day of sales")
+  clock = clock + 86400; eq(F.View(100).held, 20, "a day later, the mail not opened: still held")
+  P.Held = function() return 20 end; A.Inventory.MailRead(AGB_DB, A.Util.Char()); clock = clock + 60
+  eq(F.View(100).held, 20, "the mail opened: the units count once"); P.Held = function() return 0 end; clock = clock + 60
+  eq(F.View(100).cap, 20, "sold: another day of sales")
 
   -- a purchase the AH answers only after the run was replaced by the check of another deal
   open()
@@ -322,7 +323,33 @@ return function(A, eq, fresh, NOW)
   eq(F.View(100).held, 20, "row's Buy: counted once"); eq(F.Step(100), "check", "row's Buy: the plan from before it is over")
   clock = clock + 2; F.Press(100); answer(100)
   eq(F.View(100).plan.qty, 0, "row's Buy: no second day"); eq(F.View(100).plan.why, "held", "row's Buy: says why")
-  P.Held = function() return 20 end; clock = clock + 60; eq(F.View(100).held, 20, "row's Buy: the mail opened, still counted once")
+  -- a reload: AGB_DB is all that is left, and what was bought is in it until the inbox is read (AGB-737)
+  F.Clear(); MB.Clear(); eq(F.View(100).held, 20, "reload: still held"); eq(F.View(100).cap, 0, "reload: the day is not offered again")
+  local inv, me = A.Inventory, A.Util.Char()
+  P.Held = real.held
+  local function mailbox(items) -- the inbox opens: empty until the client loads it
+    local n = 0
+    local GI, GII = GetInboxNumItems, GetInboxItem
+    GetInboxNumItems = function() return n end
+    GetInboxItem = function(i, j) if j == 1 and items[i] then return "x", items[i][1], nil, items[i][2] end end
+    clock = clock + 60; A.Events.Dispatch("MAIL_SHOW")
+    eq(F.View(100).held, items.before, "mailbox: not loaded yet")
+    n = #items; A.Events.Dispatch("MAIL_INBOX_UPDATE"); A.Events.Dispatch("MAIL_INBOX_UPDATE"); A.Events.Dispatch("MAIL_CLOSED")
+    GetInboxNumItems, GetInboxItem = GI, GII
+  end
+  mailbox({ { 100, 20 }, before = 20 }); eq(F.View(100).held, 20, "mailbox: read, counted once")
+  clock = clock + 60; inv.Set(AGB_DB, me, "mail", {}, clock); inv.Set(AGB_DB, me, "bags", { [100] = 20 }, clock)
+  eq(F.View(100).held, 20, "taken: counted once")
+  clock = clock + 60; inv.Set(AGB_DB, me, "bags", { [100] = 5 }, clock); eq(F.View(100).held, 5, "used the same day: no longer held")
+  -- buy, take, find more, buy again: all of them
+  local function row(qty)
+    Sn.Buy({ itemID = 100, commodity = true, unitPrice = 2600, qty = qty, units = qty, threshold = 3080, value = 4400, link = "item:100" }, qty)
+    A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 2600 * qty); Sn.Confirm(); A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  end
+  inv.Set(AGB_DB, me, "bags", { [100] = 30 }, clock); row(10); eq(F.View(100).held, 40, "bought on top of what you found: both")
+  -- another character's mailbox does not hold them; an inbox never read forgets them once its mail is gone
+  inv.MailRead(AGB_DB, "Other-Realm"); eq(F.View(100).held, 40, "another character's inbox: still waiting")
+  eq(inv.Due(AGB_DB, 100, clock + 29 * 86400), 10, "29 days: waiting"); eq(inv.Due(AGB_DB, 100, clock + 30 * 86400), 0, "30 days: the mail is gone")
   P.Held = function() return 0 end
   -- a gear version with a price of its own: one listing of an item that sells one in five days
   open(); item(100, { perDay = 0.2 })
@@ -339,11 +366,14 @@ return function(A, eq, fresh, NOW)
   eq(F.View(100).cap, 1, "version: room for one"); bid()
   A.Events.Dispatch("ITEM_PURCHASED", 100); A.Events.Dispatch("BID_PLACED", 71)
   eq(F.View(100).held, 1, "version: both answers count it once"); eq(F.View(100).cap, 0, "version: no room for a second")
-  P.Held = function() return 1 end; clock = clock + 60; eq(F.View(100).held, 1, "version: the mail opened, still counted once")
-  P.Held = function() return 0 end
   -- a refused bid is not held
   open(); item(100, { perDay = 0.2 }); bid()
   A.Events.Dispatch("AUCTION_HOUSE_SHOW_ERROR", 1); A.Events.Dispatch("BID_PLACED", 99); eq(F.View(100).held, 0, "refused: nothing held")
+  A.Events.Dispatch("ITEM_PURCHASED", 100); eq(F.View(100).held, 0, "refused: one bought by hand is not the bid's")
+  -- an error about something else, then the bid goes through
+  open(); item(100, { perDay = 0.2 }); bid()
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW_ERROR", 1); A.Events.Dispatch("ITEM_PURCHASED", 100); A.Events.Dispatch("BID_PLACED", 71)
+  eq(F.View(100).held, 1, "error, then bought: counted once"); eq(F.View(100).cap, 0, "error, then bought: no room for a second")
 
   -- the default buy share lowered after a check: the run buys nothing more at the old max
   for _, at in ipairs({ "buy", "confirm" }) do

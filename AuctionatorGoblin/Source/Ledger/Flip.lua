@@ -3,7 +3,7 @@
 -- A scan knows an item's lowest price and total units, never how many units sit at each price, so a deal has a quantity
 -- and a list price only after a check: one search of the item, which is a run of Mass buy (Ledger/MassBuy.lua) owned by
 -- "flip". The purchases are that run's, with the Sniper's guards and its confirmation window. A press does one step;
--- nothing here searches or buys from an event. Session only; nothing is saved.
+-- nothing here searches or buys from an event. Session only; what it bought is saved (Inventory.Due).
 --
 -- API
 --   MaxPrice(m, list)      the most to pay for one: the usual price times the buy share, and at most the list price after
@@ -45,14 +45,13 @@ F.FRESH = 600         -- seconds a check stands
 F.FRESH_AWAY = 43200  -- with the AH closed
 
 local results = {} -- [itemID] = { t (time()), m, plan, cap (at the start), done = { qty, spent } }
-local bought = {}  -- [itemID] = { base (held before), qty, t }: what Flip, Mass buy and the Sniper bought this session, for F.DAYS
 local memo
 local callbacks = {}
 
 function F.OnUpdate(fn) callbacks[#callbacks + 1] = fn end
 local function fire(kind) for _, fn in ipairs(callbacks) do pcall(fn, kind) end end
 
-function F.Clear() results, memo, bought = {}, nil, {} end
+function F.Clear() results, memo = {}, nil end
 
 -- ## The plan -------------------------------------------------------------------------------------------
 
@@ -139,15 +138,11 @@ end
 
 -- What you have of an item. Bought units count at once: they wait in the mail, which Held reads only once it is opened.
 local function heldOf(itemID, now)
-  local held, b = A.SniperPicks.Held(itemID, nil, now) or 0, bought[itemID]
-  if b and now - b.t >= F.DAYS * 86400 then bought[itemID], b = nil, nil end
-  return b and math.max(held, b.base + b.qty) or held, b
+  return (A.SniperPicks.Held(itemID, nil, now) or 0) + A.Inventory.Due(A.DB.Get(), itemID, now)
 end
 
 local function count(itemID, qty, now)
-  local held, b = heldOf(itemID, now)
-  if not b then b = { base = held, qty = 0 }; bought[itemID] = b end
-  b.qty, b.t = b.qty + qty, now
+  A.Inventory.AddDue(A.DB.Get(), A.Util.Char(), itemID, qty, now)
   memo = nil -- its views say what is held
 end
 

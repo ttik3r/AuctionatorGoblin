@@ -1,6 +1,6 @@
 -- Bags > % chip: a player hides the % change in Stash and Sell action with one click, keeps the gold change, and
 -- turns it back on. The holdings and Auctionator prices are fixed.
-local LINEN, WOOL = 2589, 2592
+local LINEN, WOOL, SILK = 2589, 2592, 4306
 
 local function plain(s)
   return ((s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""))
@@ -26,7 +26,7 @@ end
 return {
   name = "agb-409-bags-pct-toggle",
   title = "A player hides the % change on the Bags page with the % chip and brings it back",
-  covers = { "agb-409-bags-pct-toggle" },
+  covers = { "agb-409-bags-pct-toggle", "agb-729-bags-percent" },
   features = { "Selling" },
   boot = { pro = false },
   run = function(P)
@@ -42,11 +42,12 @@ return {
     P.game("seed the bags and fixed prices", function()
       local now = time()
       local db, adb, api = P.db(), Auctionator.Database, Auctionator.API.v1
-      db.inv = { [me] = { bags = { [LINEN] = 10, [WOOL] = 5 }, bank = {}, mail = {},
+      db.inv = { [me] = { bags = { [LINEN] = 10, [WOOL] = 5, [SILK] = 1 }, bank = {}, mail = {},
         t = { bags = now - 60, bank = now - 120, mail = now - 180 } } }
-      local current = { [LINEN] = 10000, [WOOL] = 20000 }
+      local current = { [LINEN] = 10000, [WOOL] = 20000, [SILK] = 100000 }
       local today = math.floor((now - Auctionator.Constants.SCAN_DAY_0) / 86400)
-      local history = { [tostring(LINEN)] = { { 7, 12500 } }, [tostring(WOOL)] = { { 7, 16000 } } }
+      local history = { [tostring(LINEN)] = { { 7, 12500 } }, [tostring(WOOL)] = { { 7, 16000 } },
+        [tostring(SILK)] = { { 7, 8000 } } }
       local price, priceHistory = api.GetAuctionPriceByItemID, adb.GetPriceHistory
       api.GetAuctionPriceByItemID = function(caller, id) return current[id] or price(caller, id) end
       function adb:GetPriceHistory(key)
@@ -72,6 +73,10 @@ return {
     local linen = rowOf(bags, LINEN)
     P.expect(linen ~= nil, "Linen is listed")
     P.eq(plain(linen.pct:GetText()), "-20.0%", "Linen 7d change")
+    local silk = rowOf(bags, SILK)
+    P.expect(silk ~= nil, "Silk is listed")
+    P.eq(plain(silk.pct:GetText()), "+1150%", "Silk, over 1,000% up, shows it without the decimal")
+    P.expect(silk.pct:GetUnboundedStringWidth() <= silk.pct:GetWidth(), "and it fits its column", silk.pct:GetUnboundedStringWidth())
     local nameW = linen.name:GetWidth()
     P.expect(plain(bags.head.amount:GetText()):find("%", 1, true), "the Bags header shows its %", plain(bags.head.amount:GetText()))
 

@@ -87,7 +87,7 @@ return {
     P.eq(pctRows(bc), 0, "no row or type header shows a %")
     P.expect(not plain(bags.head.amount:GetText()):find("%", 1, true), "the Bags header keeps only the gold", plain(bags.head.amount:GetText()))
     local head = plain(bc.total:GetText())
-    P.expect(not head:find("%", 1, true) and head:find("7d", 1, true) and head:find("%-%d"), "the headline keeps the gold change", head)
+    P.expect(not head:find("%", 1, true) and head:find("7d", 1, true) and head:find("+8.2", 1, true), "the headline keeps the gold change", head)
     P.expect(rowOf(bags, LINEN).name:GetWidth() > nameW, "the Linen name gets the freed width")
     P.look("bags stash without the %")
 

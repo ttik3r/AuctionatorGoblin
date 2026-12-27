@@ -33,15 +33,15 @@ return function(A, eq, fresh, NOW)
 
   -- ## the signal between two scans
   local t0 = NOW
-  eq(SD.Pair({ t0, 10, 50 }, { t0 + HOUR, 6, 55 }), 4, "floor cleared: fewer units, higher floor")
+  eq(SD.Pair({ t0, 10, 50 }, { t0 + HOUR, 6, 55 }), 4, "fewer units: the drop counts")
   eq(SD.Pair({ t0, 10, 50 }, { t0 + HOUR, 0 }), 10, "sold out counts")
-  eq(SD.Pair({ t0, 10, 50 }, { t0 + HOUR, 7, 50 }), 3, "price held and a big drop counts")
-  eq(SD.Pair({ t0, 100, 50 }, { t0 + HOUR, 95, 50 }), 0, "price held and a small drop does not")
-  eq(SD.Pair({ t0, 10, 50 }, { t0 + HOUR, 14, 40 }), 0, "repost (more units, lower price) does not")
-  eq(SD.Pair({ t0, 10, 50 }, { t0 + HOUR, 6, 40 }), 0, "a lower floor does not")
+  eq(SD.Pair({ t0, 100, 50 }, { t0 + HOUR, 95, 40 }), 5, "whatever the price did")
+  eq(SD.Pair({ t0, 10, 50 }, { t0 + HOUR, 14, 40 }), 0, "a repost (more units) does not")
   eq(SD.Pair({ t0, 10, 50 }, { t0 + HOUR, 6, 55, 4 }), 0, "own buys or cancels in the window do not")
   eq(SD.Pair({ t0, 10, 50 }, { t0 + 60, 6, 55 }), nil, "scans too close are no pair")
-  eq(SD.Pair({ t0, 10, 50 }, { t0 + 13 * HOUR, 6, 55 }), nil, "scans too far apart are no pair")
+  eq(SD.Pair({ t0, 10, 50 }, { t0 + 24 * HOUR, 6, 55 }), 4, "a scan a day pairs up")
+  eq(SD.Pair({ t0, 10, 50 }, { t0 + 27 * HOUR, 6, 55 }), nil, "scans too far apart are no pair")
+  eq(SD.Pair({ t0, 10, 50, nil, 1, 0, 0, 0, 10 }, { t0 + 13 * HOUR, 6, 55 }), nil, "past 12 h every band may have run out: no pair")
   eq(SD.Pair({ t0, 0 }, { t0 + HOUR, 6, 55 }), nil, "nothing listed before is no pair")
 
   -- ## the recorder: tracked items only, own buys and cancels kept apart
@@ -53,7 +53,7 @@ return function(A, eq, fresh, NOW)
   eq(#ringOf(100), 1, "first scan stored")
   eq(ringOf(100)[1][2], 12, "gear variants of an id add up")
   eq(ringOf(100)[1][3], 50, "the lowest price of the id")
-  eq(ringOf(300), nil, "untracked item not stored")
+  eq(ringOf(300), nil, "an untracked item has no ring")
   eq(ringOf(900), nil, "tracked item never listed: nothing stored")
   db.purchases[#db.purchases + 1] = { t = clock + 1800, itemID = 200, qty = 2, price = 160 }
   db.failures[#db.failures + 1] = { t = clock + 1900, itemID = 200, qty = 1, kind = "cancelled" }
@@ -144,14 +144,14 @@ return function(A, eq, fresh, NOW)
   eq(ringOf(100) and #ringOf(100), 2, "the waiting scan runs after the pass")
   SD.after, SD.BATCH = function(fn) fn() end, origBatch
 
-  -- ## a scan more than 12 h after the last is stored but makes no pair
+  -- ## a scan over MAX_GAP after the last is stored but makes no pair
   reset()
   SD.Run(scan({ { 100, 10, 50 } }))
-  clock = clock + 13 * HOUR
+  clock = clock + 27 * HOUR
   SD.Run(scan({ { 100, 4, 60 } }))
   eq(#ringOf(100), 2, "stored after a long gap")
-  eq(SD.Pair(ringOf(100)[1], ringOf(100)[2]), nil, "no pair across 12 h")
-  eq(SD.Speed(ringOf(100)).pairs, 0, "so nothing counts as cleared")
+  eq(SD.Pair(ringOf(100)[1], ringOf(100)[2]), nil, "no pair across 26 h")
+  eq(SD.Speed(ringOf(100)).pairs, 0, "so nothing counts as sold")
 
   -- ## short scans in a row never become the norm
   reset()
@@ -194,8 +194,8 @@ return function(A, eq, fresh, NOW)
     return r
   end
   local house = SD.House("faction")
-  db.scanDiff = { [house] = { [101] = ring(0.5, 6), [102] = ring(0.5, 6), [103] = ring(0.5, 6), [104] = ring(0.1, 6),
-    [201] = ring(0.02, 6), [202] = ring(0.02, 6), [203] = ring(0.02, 6), [204] = ring(0.1, 6),
+  db.scanDiff = { [house] = { [101] = ring(0.5, 6), [102] = ring(0.5, 6), [103] = ring(0.5, 6), [104] = ring(0.03, 6),
+    [201] = ring(0.01, 6), [202] = ring(0.01, 6), [203] = ring(0.01, 6), [204] = ring(0.03, 6),
     [301] = ring(0.5, 2), [302] = { { NOW - 6 * HOUR, 10, 5 }, { NOW - 5 * HOUR, 10, 5 }, { NOW - 4 * HOUR, 10, 5 },
       { NOW - 3 * HOUR, 10, 5 }, { NOW - 2 * HOUR, 10, 5 } } } }
   SD.version = SD.version + 1
@@ -208,13 +208,32 @@ return function(A, eq, fresh, NOW)
   eq(SD.Get(301, { db = db, ah = "faction" }).prior, nil, "not enough scans: no prior")
   eq(SD.Get(302, { db = db, ah = "faction" }).rating, "Rare", "never cleared: Rare")
   eq(s104.confidence, "low", "six pairs: low confidence")
-  eq(SD.Text(s104), "Slow (inferred, low confidence)", "rating text names inferred and its confidence")
-  eq(SD.Text(s104, true), "Slow (inferred, low)", "short rating text")
+  local perDay = tostring(math.floor(s104.sales + 0.5))
+  eq(SD.Text(s104), "Slow, ~" .. perDay .. " a day (inferred, low confidence)", "rating text: the sales a day, inferred and its confidence")
+  eq(SD.Text(s104, true), "Slow, ~" .. perDay .. " a day (inferred, low)", "short rating text")
+  eq(SD.Text(SD.Get(302, { db = db, ah = "faction" })), "Rare (inferred, low confidence)", "never dropped: no sales a day")
   eq(SD.Get(104, { db = db, ah = "blackwater" }), nil, "no Blackwater scans for it")
+
+  -- an item with a deep stock that never sells, beside fast ones
+  do
+    local dead = {}
+    for i = 0, 24 do dead[#dead + 1] = { NOW - (24 - i) * HOUR, 1000, 100 } end
+    db.scanDiff[house][105] = dead; classes[105] = 1
+    SD.version = SD.version + 1
+    local s = SD.Get(105, { db = db, ah = "faction" })
+    eq(s.sales, 0, "never dropped: no demand, whatever its class sells")
+    eq(math.abs(s.prior * s.mean - 1) < 1e-9, true, "its sell chance reads at most one sale a day")
+    local c = SC.Chance(105, { db = db, now = NOW, ah = "faction" }).chance
+    eq(c > 0 and c < 0.7, true, "so it is neither 0 nor a sure sale (" .. tostring(c) .. ")")
+    db.scanDiff[house][105], classes[105] = nil, nil
+    SD.version = SD.version + 1
+    s104, s204 = SD.Get(104, { db = db, ah = "faction" }), SD.Get(204, { db = db, ah = "faction" })
+  end
 
   -- ## the prior in SellChance
   local prior = s104.prior
-  eq(math.abs(prior - s104.shrunk * 24) < 1e-9, true, "prior is the shrunk turnover per unit-day")
+  eq(math.abs(prior - s104.turnover * 24) < 1e-9, true, "prior: the class does not lift an item that sells less")
+  eq(SD.Get(204, { db = db, ah = "faction" }).prior, SD.Get(204, { db = db, ah = "faction" }).shrunk * 24, "but it lowers one that sells more")
   local c = SC.Chance(104, { db = db, now = NOW, ah = "faction" })
   local b = SC.Build(db, NOW, "faction")
   eq(c.scanOnly, true, "no postings: scan only")
@@ -226,7 +245,7 @@ return function(A, eq, fresh, NOW)
   eq(s104.lastT, db.scanDiff[house][104][#db.scanDiff[house][104]][1], "the speed carries the time of the newest scan")
   local DM = A.DealMath
   local function near(got, want, label) eq(math.abs((got or -1e9) - want) < 1e-9, true, label .. " (" .. tostring(got) .. " vs " .. tostring(want) .. ")") end
-  near(c.chance, math.min(SC.SCAN_CAP, DM.Sold(s104.pairs / SD.HIGH_PAIRS * DM.MARKET_SHARE * prior * s104.listed, 1, 1,
+  near(c.chance, math.min(SC.SCAN_CAP, DM.Sold(s104.pairs / SD.HIGH_PAIRS * prior * s104.listed, 1, 1,
     s104.listed)), "no postings: one unit at the front of the queue the market clears, shrunk by its pairs, capped")
   eq(c.chance ~= SC.FromCounts(0, 0, prior, 24, SC.PRIOR_SALES).chance, true, "not the one-sale prior any more")
   -- the chance of an item you never sold follows how fast the AH clears it, not a one-sale prior
@@ -297,12 +316,18 @@ return function(A, eq, fresh, NOW)
     db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = NOW - 100, qty = 1, gross = 100, cut = 5, itemID = 104, itemName = "Leaf", char = "A-R" }
     A.Data.Changed(); A.ItemStats.Invalidate()
     T.Config().lines.sold, T.Config().lines.rateSpeed, T.Config().lines.rate = "always", "always", "always"
+    local savedCAH = C_AuctionHouse
+    C_AuctionHouse = { GetNumCommoditySearchResults = function() return 1 end,
+      GetCommoditySearchResultInfo = function() return { unitPrice = 77, quantity = 1000000, numOwnerItems = 0 } end }
+    A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 104)
+    C_AuctionHouse = savedCAH
     local texts = {}
     T.Process({ GetItem = function() return "Leaf", "|cffffffff|Hitem:104::::::::70:::::|h[Leaf]|h|r" end, Show = function() end,
       AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }, nil)
     local plain = table.concat(texts, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     eq(plain:find("(inferred)", 1, true) ~= nil, true, "tooltip: the chance is badged inferred")
-    eq(plain:find("Speed|Slow (inferred, low confidence)", 1, true) ~= nil, true, "tooltip: speed and its confidence")
+    eq(plain:find("Speed|Slow, ~" .. perDay .. " a day (inferred, low confidence)", 1, true) ~= nil, true, "tooltip: speed, sales a day and confidence")
+    eq(plain:find("Price wall|1000000 at 77", 1, true) ~= nil, true, "tooltip: the wall of the last search: " .. plain)
     IsShiftKeyDown = savedShift
   end
   -- the Stats rows and the Post near hint badge a scan-only chance too

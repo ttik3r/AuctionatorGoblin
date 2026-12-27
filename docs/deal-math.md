@@ -60,12 +60,17 @@ out"), so an empty list says why it is empty.
 
 - **Volume** = median units listed a day. Under `MIN_VOLUME = 5` the price error doubles, so a thin item needs sales of
   your own to be planned on.
-- **Demand** `D` (units a day the market clears) = `MARKET_SHARE = 0.4` × the mean drop of the units listed between
-  consecutive days, read from `MIN_PAIRS = 2` pairs on; the larger of that and your own pace (sold in SellChance's
-  window / its days; counted sales, so not discounted). A drop in the listings is a sale, but also an expired or
-  cancelled auction (the day's low is all Auctionator keeps), so reading every drop as a sale makes the market look
-  faster than it is: a market dropping 10 units a day takes 4 for the maths. Your own postings take over through
-  `OwnScale` (below): with many closed postings the chance is yours, whatever the share. An event can scale the result
+- **Demand** `D` (units a day the market clears) = the sales a day read from Auctionator's scans
+  (`ScanDiff`, `sales`), for an item with enough of them (4 pairs of scans, 3 hours watched). Between two scans the
+  units listed drop by what sold, expired or was cancelled, less what was newly listed; the curve
+  `0.067 × drops a day^1.3 × mean hours between scans^0.78`, at most 3 times the units usually listed, turns the drops
+  into sales (Backtests, below), and the result is lowered toward items of its kind while the scans are few, never raised: an item whose units never
+  dropped has no demand.
+  Without enough scans (and for a random-suffix version) it is `MARKET_SHARE = 0.4` × the mean drop of the units listed
+  between consecutive days, read from `MIN_PAIRS = 2` pairs on. `D` is the larger of that and your own pace (sold in
+  SellChance's window / its days; counted sales, so not discounted). A drop from day to day is a sale, but also an
+  expired or cancelled auction, so a market dropping 10 units a day takes 4 for the maths. Your own postings take over
+  through `OwnScale` (below): with many closed postings the chance is yours. An event can scale the result
   (`demandMult`, off by default). No demand known means no deal.
 - **Days of supply** = `listed / D`, the sell-through measure of
   [days in inventory](https://en.wikipedia.org/wiki/Days_in_inventory), common AH-tool practice.
@@ -228,6 +233,32 @@ your postings are items you know sell, so they say nothing against a discount, a
 which the one-unit-at-a-time rule does not model; they are left out of the fit. On the Dec 14 scan (offline, Plan's
 buys from picks), the share of actions with a 2-day chance of 95% or more falls from 83% (19 of 23) to 36% (4 of 11) and
 the median chance from 0.99 to 0.94; 12 actions fewer are funded as the market takes fewer units.
+
+**Sales a day from scans** (`ScanDiff.PerDay`, AGB-719), against independent hourly AH data (its sales are inferred
+too, from hourly listings, so a floor) for 182 items of one house over a month, with scan times drawn from real gaps
+between scans (median 2.6 h). Typical error is the median ratio, either way; rank is the correlation of the items'
+turnover order:
+
+| | typical error | within 2× | rank |
+| --- | --- | --- | --- |
+| `MARKET_SHARE` × daily drops | 5.5× | 14% | -0.03 |
+| drops counted when the lowest price rose or held | 2.1× | 49% | 0.40 |
+| `ScanDiff.PerDay`, items held out of the fit | 1.7× | 64% | 0.78 |
+
+The old readings were worst on busy items, at about a third of the sales over 100 a day. The curve reads 0.8 to 0.9 of
+the sales over 5 a day and too high under 1 a day (0.2 a day reads about 1), where expiries outnumber sales. The limit
+of 3 turnovers a day holds items over 10,000 a day to 1.4× (2.2× without). By the gap between scans: 1 h 2.2×, 2 h
+1.7×, 5 h 1.6×, 11 h 1.7×, 24 h 1.7×; from 6 scans only, 2.8×. On real scans of 29 busy items: 1.6×.
+
+The shrink (`PRIOR_HOURS = 3`, `TURNOVER = 0.025`, the median of these items): 3 hours is as close as 6 or 12 at 6, 10
+and 24 scans (2.0×, 1.8×, 1.7×) and reads slow items less high. An item whose units never dropped over 10 scans still
+sold about 1 a day, so its sell chance does not read 0; its demand does, so no tool buys it.
+
+**Sold price**: the median of the scanned lows is within a typical 3.9% of the price that data infers for the units
+sold (p90 29%); lows weighted by the units dropped 4.6%, the latest low 9.2%. So no sold price is stored.
+
+**Price by hour**: an item's cheap hours one week say nothing about the next (rank correlation, median -0.01 over 181
+items), and its best hour saves a median 0.1%. So no advice names an hour.
 
 **Floods**: dips lost money after the cut in 17–22% of cases at under 1.5× the usual listings, 25–29% at 1.5–3×, 37%
 over 3×.

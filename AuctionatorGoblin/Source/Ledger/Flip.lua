@@ -17,13 +17,15 @@
 --                          { qty, cost, top, low, list, fewer (the list price when you buy none of them, if lower), wall, ahead,
 --                          hours, back (after the cut), profit, max, verdict, why }
 --                          verdict: "buy", "wait" (the cheapest is up to NEAR over the max) or "skip" with why: "held",
---                          "idle" (never sells), "none", "version" (gear: only versions with a price of their own), "dear", "gold", "margin" or DealMath's reason for no safe price
+--                          "idle" (never sells), "none", "version" (gear: only versions with a price of their own), "dear" (no resale
+--                          pays), "limit" (one would, but it is far over Buy at), "gold", "margin" or DealMath's reason for no safe price
 --   Groups(now)            { check = rows, wait = rows, skip = rows } of { itemID, view }
 --   View(itemID, now, row) one deal (row: the Sniper hit it is read for, whose search stands in for a check until there is one;
 --                          v.scanned says so. A gear version with a price of its own has that listing alone): { itemID, kind ("check" | "buy" | "wait" | "skip"), why, usual, current, age (days), max,
 --                          list, each, volume, perDay, held, cap, trust, plan, t (time of the check), bought, spent, done
 --                          ({ qty, spent }), note, bad }. plan is set once checked, for FRESH seconds (longer with the AH
 --                          closed, or during its run); usual is nil without price data
+--                          Buy at changed: the check is over, and a run on it buys no more
 --   Step(itemID, stay)     what a press does (stay: never moves to another deal, checks this one again): "check" | "busy" | "buy" (next) | "confirm" (quote) | "sent" | "held" |
 --                          "next" (the next deal's itemID), or nil
 --   Press(itemID, stay)    does it. ok, why[, info] as MassBuy.Press; "next" only returns true, "next", itemID
@@ -47,7 +49,7 @@ F.FRESH = 600         -- seconds a check stands
 F.FRESH_AWAY = 43200  -- with the AH closed
 
 local results = {} -- [itemID] = { t (time()), m, plan, cap (at the start), done = { qty, spent } }
-local bought = {}  -- [itemID] = { base (held before), qty, t }: what Flip and Mass buy bought this session, for F.DAYS
+local bought = {}  -- [itemID] = { base (held before), qty, t }: what Flip, Mass buy and the Sniper bought this session, for F.DAYS
 local memo
 local callbacks = {}
 
@@ -58,10 +60,15 @@ function F.Clear() results, memo, bought = {}, nil, {} end
 
 -- ## The plan -------------------------------------------------------------------------------------------
 
+-- The most a unit may cost to resell at list with the margin, whatever Buy at says.
+local function resale(m, list) return A.Market.AfterCut(list, nil, m.cut) / (1 + F.MIN_MARGIN) end
+
 function F.MaxPrice(m, list)
   if not list then return 0 end
-  return math.floor(math.min(m.most or m.usual * m.pct, A.Market.AfterCut(list, nil, m.cut) / (1 + F.MIN_MARGIN)))
+  return math.floor(math.min(m.most or m.usual * m.pct, resale(m, list)))
 end
+
+local function tooDear(m, low, list) return low <= resale(m, list) and "limit" or "dear" end
 
 function F.ListAt(m, rest, last)
   local list, wall, ahead = m.list, nil, 0
@@ -126,7 +133,7 @@ function F.Choose(m, rows, o)
   elseif m.perDay == 0 then best.why = "idle"
   elseif o.cap <= 0 then best.why = "held"
   elseif not best.low then best.why = "none"
-  elseif best.low > max * F.NEAR then best.why = "dear"
+  elseif best.low > max * F.NEAR then best.why = tooDear(m, best.low, best.list)
   elseif best.low > max then best.verdict = "wait"
   else best.why = affordable and "margin" or "gold" end
   return best
@@ -160,6 +167,7 @@ local function count(itemID, qty, now)
   local held, b = heldOf(itemID, now)
   if not b then b = { base = held, qty = 0 }; bought[itemID] = b end
   b.qty, b.t = b.qty + qty, now
+  memo = nil -- its views say what is held
 end
 
 -- Units a flip may still hold: F.DAYS of sales (one when unknown) less what you have, with what a purchase
@@ -181,12 +189,20 @@ local function runOf(itemID)
   if st.owner == F.OWNER and st.itemID == itemID then return st end
 end
 
--- The check of an item while it stands.
+-- Buy at is not what it was when m was read.
+local function moved(m)
+  local pct, most = A.Sniper.BuyAt(m.itemID)
+  return (pct or A.Sniper.DefaultPct()) ~= m.pct or most ~= m.most
+end
+
+-- The check of an item while it stands. A changed Buy at ends it, but not a purchase already sent or made.
 local function resultOf(itemID, now)
   local r = results[itemID]
   if not r then return nil end
   local st = runOf(itemID)
-  if st and st.active or now - r.t <= (A.Sniper.Ready() and F.FRESH or F.FRESH_AWAY) then return r end
+  local active = st and st.active
+  if moved(r.m) and (active and st.step ~= "sent" or not active and not r.done) then return nil end
+  if active or now - r.t <= (A.Sniper.Ready() and F.FRESH or F.FRESH_AWAY) then return r end
 end
 
 -- The plan of the search a Sniper hit came from. Kept on its listings: the lists are redrawn on every scan step.
@@ -211,7 +227,7 @@ local function judge(v, q)
   if not (v.current and v.age == 0) then return "skip", "old" end
   if v.perDay == 0 then return "skip", "idle" end
   if v.cap <= 0 then return "skip", "held" end
-  if v.current > v.max * F.NEAR then return "skip", "dear" end
+  if v.current > v.max * F.NEAR then return "skip", tooDear(v.market, v.current, v.list) end
   if v.current > v.max then return "wait" end
   if q.flooded or q.held then return "skip", "falling" end
   if (q.gap or 0) > 0 then return "skip", "gap" end
@@ -350,7 +366,8 @@ function F.Groups(now)
   local shown, small = A.SniperPicks.Shown(), A.SniperPicks.Small()
   -- shown[1], not shown: P.Shown filters into a new table on every call
   local sig = table.concat({ tostring(A.DB.Get()), A.Data.version, tostring((A.History.Stamp())), math.floor(now / 60),
-    tostring(shown[1]), #shown, tostring(small), #small, tostring(A.Sniper.Ready()) }, ":")
+    tostring(shown[1]), #shown, tostring(small), #small, tostring(A.Sniper.Ready()),
+    A.Sniper.ListStamp(), A.Sniper.DefaultPct() }, ":")
   if not (memo and memo.sig == sig) then memo = base(now); memo.sig = sig end
   local counts = { wait = 0, skip = 0 }
   local function put(d, checked)
@@ -391,10 +408,16 @@ local function nextDeal(itemID, now)
   end
 end
 
+-- Is the run at a step that needs no plan, or does its plan still stand? If not, a press checks again.
+local function follows(st, now)
+  local s = st.step
+  return s ~= "search" and s ~= "buy" and s ~= "confirm" or resultOf(st.itemID, now) ~= nil
+end
+
 function F.Step(itemID, stay)
   local now = time()
   local st = runOf(itemID)
-  if st and st.active then
+  if st and st.active and follows(st, now) then
     local s = st.step
     if s == "search" then return "check" end
     if s == "waiting" then return "busy" end
@@ -428,7 +451,7 @@ function F.Press(itemID, stay)
   if not A.Sniper.Ready() then return false, A.Modules.On("sniper") and L["AH is closed"] or L["Sniper is off"] end
   local st = MB.Status()
   if (st.active or st.ended == "none") and st.owner ~= F.OWNER then return false, L["Stop the Mass buy run first."] end
-  if runOf(itemID) and st.active then return MB.Press(F.OWNER) end
+  if runOf(itemID) and st.active and follows(st, time()) then return MB.Press(F.OWNER) end
   return check(itemID)
 end
 
@@ -448,6 +471,15 @@ local function settle(st)
   results[id] = r
   if plan.qty > 0 then A.MassBuy.Revise(plan.qty, plan.top) else A.MassBuy.Stop() end
 end
+
+-- Bought through the Sniper itself (a row's Buy, Buy next): held from now on, and a plan made before it is over. Mass
+-- buy's purchases go through the Sniper too, untagged, and are counted below.
+A.Sniper.OnUpdate(function(kind, _, p)
+  if kind ~= "bought" or not p or p.hit and p.hit.untagged then return end
+  count(p.itemID, p.qty or 1, time())
+  results[p.itemID] = nil
+  fire("held")
+end)
 
 A.MassBuy.OnUpdate(function(kind, purchase)
   local st = A.MassBuy.Status()

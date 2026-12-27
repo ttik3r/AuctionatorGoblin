@@ -3941,4 +3941,6 @@ AGB.AddLocale({ "esES", "esMX" }, function(L)
   L["None sold between your scans."] = "No se vendió ninguno entre tus escaneos."
   L["other versions"] = "otras versiones"
   L["Only other versions are listed."] = "Solo hay otras versiones a la venta."
+  L["over Buy at"] = "sobre Comprar a"
+  L["It is far over your Buy at price."] = "Está muy por encima de tu precio de compra."
 end)

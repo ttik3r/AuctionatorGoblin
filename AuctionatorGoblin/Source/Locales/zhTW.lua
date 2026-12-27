@@ -3941,4 +3941,6 @@ AGB.AddLocale({ "zhTW" }, function(L)
   L["None sold between your scans."] = "兩次掃描之間沒有售出。"
   L["other versions"] = "其他版本"
   L["Only other versions are listed."] = "只有其他版本在售。"
+  L["over Buy at"] = "超過購買價"
+  L["It is far over your Buy at price."] = "遠高於你的購買價。"
 end)

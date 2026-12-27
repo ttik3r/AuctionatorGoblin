@@ -22,6 +22,7 @@ local WHY = {
   version = { L["other versions"], L["Only other versions are listed."] },
   none = { L["none listed"], L["Nobody else sells it now."] },
   dear = { L["too dear"], L["It costs too much to resell."] },
+  limit = { L["over Buy at"], L["It is far over your Buy at price."] },
   gold = { L["no gold"], L["One costs more than you may spend."] },
   margin = { L["no profit"], L["Listings in the way leave no profit."] },
   falling = { L["falling"], L["The low price looks like the new price."] },

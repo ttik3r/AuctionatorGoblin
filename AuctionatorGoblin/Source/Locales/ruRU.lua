@@ -3941,4 +3941,6 @@ AGB.AddLocale({ "ruRU" }, function(L)
   L["None sold between your scans."] = "Между сканами ничего не продано."
   L["other versions"] = "другие версии"
   L["Only other versions are listed."] = "Выставлены только другие версии."
+  L["over Buy at"] = "выше вашей цены"
+  L["It is far over your Buy at price."] = "Намного выше вашей цены покупки."
 end)

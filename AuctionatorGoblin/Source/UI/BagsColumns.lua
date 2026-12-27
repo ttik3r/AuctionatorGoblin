@@ -324,7 +324,9 @@ function UI.CreateBagsColumns(parent)
     col.empty:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -8)
     if WAY_MODULE[action] then
       local section, card = A.Settings.ModuleCard(WAY_MODULE[action])
-      col.settings = UI.SettingsLink(body, L["Settings > %s"]:format(A.Settings.Place(section, card)), section, card)
+      local path = L["Settings > %s"]:format(A.Settings.Place(section, card))
+      col.settings = UI.SettingsLink(body, path, section, card)
+      col.settings.path = path
       col.settings:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
       col.settings:SetFrameLevel(body:GetFrameLevel() + 30) -- over the rows the way's items still list
       col.settings:Hide()
@@ -778,7 +780,15 @@ function UI.CreateBagsColumns(parent)
         local off = way and not A.Modules.On(way)
         col.empty:SetText(off and L["%s is off"]:format(A.Modules.Label(way)) or (not g and EMPTY[col.action] or ""))
         col.empty:SetShown(off or not g)
-        if col.settings then col.settings:SetShown(off) end
+        if col.settings then
+          -- the whole path, or Settings alone where the column is too narrow for it
+          local link = col.settings
+          if off then
+            link:SetText(link.path); link.fit()
+            if link:GetWidth() > col.body:GetWidth() - 16 then link:SetText(L["Settings"]); link.fit() end
+          end
+          link:SetShown(off)
+        end
       end
       -- a marker on the column's right edge says there is more above or below
       local more = #entries - n

@@ -310,6 +310,61 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   eq(F.Press(100), false, "AH closed: no check")
 
+  -- bought with a Sniper row's own button (AGB-737): held at once, as it waits in the mail, and no plan made before it
+  -- buys on
+  local Sn = A.Sniper
+  open(); shown = { item(100, { perDay = 20 }) }; book[100] = list({ 2600, 20 })
+  F.Press(100); answer(100); eq(F.View(100).plan.qty, 20, "row's Buy: a day of sales to buy")
+  eq(Sn.Buy({ itemID = 100, commodity = true, unitPrice = 2600, qty = 20, units = 20, threshold = 3080, value = 4400, link = "item:100" }, 20), true, "row's Buy: starts")
+  A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 52000); Sn.Confirm()
+  eq(F.View(100).held, 0, "row's Buy: sent is not bought yet")
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  eq(F.View(100).held, 20, "row's Buy: counted once"); eq(F.Step(100), "check", "row's Buy: the plan from before it is over")
+  clock = clock + 2; F.Press(100); answer(100)
+  eq(F.View(100).plan.qty, 0, "row's Buy: no second day"); eq(F.View(100).plan.why, "held", "row's Buy: says why")
+  P.Held = function() return 20 end; clock = clock + 60; eq(F.View(100).held, 20, "row's Buy: the mail opened, still counted once")
+  P.Held = function() return 0 end
+  -- a gear version with a price of its own: one listing of an item that sells one in five days
+  open(); item(100, { perDay = 0.2 })
+  C_AuctionHouse.PlaceBid = function(id) calls[#calls + 1] = "bid:" .. id end
+  C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
+  C_AuctionHouse.HasFullItemSearchResults = function() return true end
+  C_AuctionHouse.GetItemSearchResultInfo = function(_, i) return { auctionID = 70 + i, buyoutAmount = 8900 + i * 100, quantity = 1, itemLink = "item:100" } end
+  local ver = { itemID = 100, dbKey = "gr:100:7", vk = "gr:100:7", unitPrice = 9000, buyout = 9000, qty = 1, seenAt = clock,
+    auctionID = 71, threshold = 14000, value = 20000, link = "item:100" }
+  local function bid()
+    eq(Sn.Buy(ver), true, "version: its Buy starts"); A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 100 })
+    eq(Sn.Confirm(), true, "version: and bids")
+  end
+  eq(F.View(100).cap, 1, "version: room for one"); bid()
+  A.Events.Dispatch("ITEM_PURCHASED", 100); A.Events.Dispatch("BID_PLACED", 71)
+  eq(F.View(100).held, 1, "version: both answers count it once"); eq(F.View(100).cap, 0, "version: no room for a second")
+  P.Held = function() return 1 end; clock = clock + 60; eq(F.View(100).held, 1, "version: the mail opened, still counted once")
+  P.Held = function() return 0 end
+  -- a refused bid is not held
+  open(); item(100, { perDay = 0.2 }); bid()
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW_ERROR", 1); A.Events.Dispatch("BID_PLACED", 99); eq(F.View(100).held, 0, "refused: nothing held")
+
+  -- the default buy share lowered after a check: the run buys nothing more at the old max
+  for _, at in ipairs({ "buy", "confirm" }) do
+    open(); shown = { item(100) }; book[100] = list({ 2600, 40 })
+    F.Press(100); answer(100)
+    if at == "confirm" then F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 104000) end
+    eq(F.Step(100), at, at .. ": the button before the change")
+    AGB_DB.settings.sniperDefaultPct = 0.5
+    local starts = count("startc:")
+    eq(F.Step(100), "check", at .. ": a lower share: check again")
+    clock = clock + 2; F.Press(100); answer(100)
+    eq(count("startc:"), starts, at .. ": a press starts no purchase"); eq(count("confirmc:"), 0, at .. ": and pays nothing")
+    eq(F.View(100).max, 2200, at .. ": the new max"); eq(F.View(100).plan.qty, 0, at .. ": nothing under it")
+  end
+  -- a purchase already sent is counted, whatever the share says since
+  open(); shown = { item(100) }; book[100] = list({ 2600, 40 })
+  F.Press(100); answer(100); F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 104000); F.Press(100)
+  AGB_DB.settings.sniperDefaultPct = 0.5; eq(F.Step(100), "sent", "sent: the button waits for the answer")
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  eq((F.View(100).done or {}).qty, 40, "sent: the deal says bought"); eq(F.View(100).held, 40, "sent: counted once")
+
   -- the Sniper module off: no deals
   open(); shown = { item(100) }
   A.Modules.Set("sniper", false); eq(#F.Groups().check, 0, "Sniper off: no deals"); A.Modules.Set("sniper", true)

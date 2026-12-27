@@ -21,6 +21,7 @@
 --                          list, each, volume, perDay, held, cap, trust, plan, t (time of the check), bought, spent, done
 --                          ({ qty, spent }), note, bad }. plan is set once checked, for FRESH seconds (longer with the AH
 --                          closed, or during its run); usual is nil without price data
+--                          The buy share changed: the check is over, and a run on it buys no more
 --   Step(itemID)           what a press does: "check" | "busy" | "buy" (next) | "confirm" (quote) | "sent" | "held" |
 --                          "next" (the next deal's itemID), or nil
 --   Press(itemID)          does it. ok, why[, info] as MassBuy.Press; "next" only returns true, "next", itemID
@@ -44,7 +45,7 @@ F.FRESH = 600         -- seconds a check stands
 F.FRESH_AWAY = 43200  -- with the AH closed
 
 local results = {} -- [itemID] = { t (time()), m, plan, cap (at the start), done = { qty, spent } }
-local bought = {}  -- [itemID] = { base (held before), qty, t }: what Flip and Mass buy bought this session, for F.DAYS
+local bought = {}  -- [itemID] = { base (held before), qty, t }: what Flip, Mass buy and the Sniper bought this session, for F.DAYS
 local memo
 local callbacks = {}
 
@@ -147,6 +148,7 @@ local function count(itemID, qty, now)
   local held, b = heldOf(itemID, now)
   if not b then b = { base = held, qty = 0 }; bought[itemID] = b end
   b.qty, b.t = b.qty + qty, now
+  memo = nil -- its views say what is held
 end
 
 -- Units a flip may still hold: F.DAYS of sales (one when unknown) less what you have, with what a purchase
@@ -168,12 +170,17 @@ local function runOf(itemID)
   if st.owner == F.OWNER and st.itemID == itemID then return st end
 end
 
--- The check of an item while it stands.
+-- The buy share is not what it was when m was read.
+local function moved(m) return A.Sniper.DefaultPct() ~= m.pct end
+
+-- The check of an item while it stands. A changed buy share ends it, but not a purchase already sent or made.
 local function resultOf(itemID, now)
   local r = results[itemID]
   if not r then return nil end
   local st = runOf(itemID)
-  if st and st.active or now - r.t <= (A.Sniper.Ready() and F.FRESH or F.FRESH_AWAY) then return r end
+  local active = st and st.active
+  if moved(r.m) and (active and st.step ~= "sent" or not active and not r.done) then return nil end
+  if active or now - r.t <= (A.Sniper.Ready() and F.FRESH or F.FRESH_AWAY) then return r end
 end
 
 -- What an unchecked item looks like from the last scan: kind and why.
@@ -357,10 +364,16 @@ local function nextDeal(itemID, now)
   end
 end
 
+-- Is the run at a step that needs no plan, or does its plan still stand? If not, a press checks again.
+local function follows(st, now)
+  local s = st.step
+  return s ~= "search" and s ~= "buy" and s ~= "confirm" or resultOf(st.itemID, now) ~= nil
+end
+
 function F.Step(itemID)
   local now = time()
   local st = runOf(itemID)
-  if st and st.active then
+  if st and st.active and follows(st, now) then
     local s = st.step
     if s == "search" then return "check" end
     if s == "waiting" then return "busy" end
@@ -394,7 +407,7 @@ function F.Press(itemID)
   if not A.Sniper.Ready() then return false, A.Modules.On("sniper") and L["AH is closed"] or L["Sniper is off"] end
   local st = MB.Status()
   if (st.active or st.ended == "none") and st.owner ~= F.OWNER then return false, L["Stop the Mass buy run first."] end
-  if runOf(itemID) and st.active then return MB.Press(F.OWNER) end
+  if runOf(itemID) and st.active and follows(st, time()) then return MB.Press(F.OWNER) end
   return check(itemID)
 end
 
@@ -414,6 +427,15 @@ local function settle(st)
   results[id] = r
   if plan.qty > 0 then A.MassBuy.Revise(plan.qty, plan.top) else A.MassBuy.Stop() end
 end
+
+-- Bought through the Sniper itself (a row's Buy, Buy next): held from now on, and a plan made before it is over. Mass
+-- buy's purchases go through the Sniper too, untagged, and are counted below.
+A.Sniper.OnUpdate(function(kind, _, p)
+  if kind ~= "bought" or not p or p.hit and p.hit.untagged then return end
+  count(p.itemID, p.qty or 1, time())
+  results[p.itemID] = nil
+  fire("held")
+end)
 
 A.MassBuy.OnUpdate(function(kind, purchase)
   local st = A.MassBuy.Status()

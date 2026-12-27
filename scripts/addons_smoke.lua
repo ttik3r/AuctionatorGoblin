@@ -265,29 +265,29 @@ if panel then
     local l = listNamed("(AGB) AH panel")
     check(l and #l.items >= 1, "shift-click did not put the item on the (AGB) AH panel Auctionator List")
   end
-  -- the first tool tab whose list button writes a list ("Nothing to add" moves on to the next tab)
+  -- the first tool tab whose list button writes a list (a tab with rows but nothing to buy greys it: the next tab)
   local byKey, listed, nothing = {}, nil, 0
   for _, b in ipairs(panel.tabs) do if b.key then byKey[b.key] = b end end
-  local oldPrint = A.Print
   for _, m in ipairs(A.UI.GOLD_MODES or {}) do
     local b = byKey[m[1]]
     if b and b:IsShown() and not listed then
       click(b, "ledger panel " .. m[2] .. " tab"); tickSeconds(0.3)
       if panel.listBtn:IsShown() and panel.listBtn:IsEnabled() then
-        local L, said = panel.listBtn.listName, {}
-        A.Print = function(...) said[#said + 1] = table.concat({ ... }, " "); return oldPrint(...) end
+        local L, old = panel.listBtn.listName, panel.oldList
         click(panel.listBtn, "ledger panel " .. m[2] .. " Shopping list"); tickSeconds(0.3)
-        A.Print = oldPrint
         checkNoErrors(m[2] .. " list button")
         local l = listNamed(L)
-        if table.concat(said, "\n"):find(A.L["Nothing to add"], 1, true) then
-          -- right only when no row has a list entry: a Plan of Free up gold, merchant and craft steps has no AH buy
+        if old then
           nothing = nothing + 1
-          for _, e in ipairs(panel.events) do
-            if e.spec then check(false, m[2] .. " list button added nothing though a row has a list entry"); break end
-          end
+          check(not l, m[2] .. " list button left the old " .. tostring(L) .. " list")
         elseif l and #l.items >= 1 then listed = L
         else check(false, m[2] .. " list button did not write the " .. tostring(L) .. " shopping list") end
+      elseif panel.listBtn:IsShown() and #panel.events > 0 then
+        -- right only when no row has a list entry: a Plan of Free up gold, merchant and craft steps has no AH buy
+        nothing = nothing + 1
+        for _, e in ipairs(panel.events) do
+          if e.spec then check(false, m[2] .. " list button is grey though a row has a list entry"); break end
+        end
       end
     end
   end

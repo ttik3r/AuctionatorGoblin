@@ -559,11 +559,19 @@ local function build()
     local w = fs and fs.GetStringWidth and fs:GetStringWidth() or 0
     if w > 0 then f.listBtn:SetWidth(math.min(math.max(110, math.ceil(w) + 24), (bar:GetWidth() > 0 and bar:GetWidth() or PANEL_W - 20) - 108)) end
   end
-  f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
+  f.listBtn:SetScript("OnClick", function(self)
+    UI.AHPanelPutList()
+    if GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner() == self then self:GetScript("OnEnter")(self) end
+  end)
   f.listBtn:SetScript("OnEnter", function(self)
     if not (GameTooltip and self.listName) then return end
-    S.Tip(self, "ANCHOR_TOP"):Title(self:GetText() or ""):Line(A.L["Put these rows on the Auctionator List \"%s\""]:format(self.listName), "white", true):Show()
+    local text = not A.History.CanCreateShoppingList() and A.L["Auctionator Lists are not available"]
+      or f.toolBuys and A.L["Put these rows on the Auctionator List \"%s\""]:format(self.listName)
+      or f.oldList and A.L["Nothing to buy here now. A click removes the old Auctionator List \"%s\"."]:format(self.listName)
+      or A.L["Nothing to add"]
+    S.Tip(self, "ANCHOR_TOP"):Title(self:GetText() or ""):Line(text, "white", true):Show()
   end)
+  f.listBtn:SetMotionScriptsWhileDisabled(true) -- the disabled button still says why
   f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   -- Undercut tab: Undercut scan (one AH search per press) and Cancel undercut (one confirmed auction per press).
   f.undercutScanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -730,7 +738,7 @@ local function render(f)
     f.scanBtn:SetShown(scan)
     if scan then f.scanBtn:SetText(scanLabel()) end
     f.listBtn.listName = tool.list
-    f.listBtn:SetEnabled(#f.events > 0 and A.History.CanCreateShoppingList())
+    f.listBtn:SetEnabled((f.toolBuys or f.oldList) and A.History.CanCreateShoppingList())
   end
   local now = time()
   -- two-line rows: the theme may compact them (Skin.RowH) but not below two lines of small text
@@ -1046,6 +1054,14 @@ TOOLS = {
   },
 }
 
+-- What the list button puts on the tab's list.
+local function toolSpecs(tool, rows, events)
+  return tool.listSpecs and tool.listSpecs(rows) or rowSpecs(events)
+end
+
+-- Also sets what the list button does: f.toolBuys, the rows hold something for the list; f.oldList, they hold nothing but
+-- the list the button would replace is still in Auctionator, so a press removes it. Never f.oldList without rows or while
+-- more are on the way: that list may still be right.
 local function toolEvents(f, tool)
   local ok, rows, st = pcall(tool.rows)
   if not ok then
@@ -1064,6 +1080,8 @@ local function toolEvents(f, tool)
     end
   end
   f.toolRows = rows
+  f.toolBuys = not tool.noListBtn and #toolSpecs(tool, rows, out) > 0
+  f.oldList = tool.replace and not f.toolBuys and #out > 0 and not f.toolPending and A.History.ShoppingListExists(tool.list) or false
   return out
 end
 
@@ -1083,14 +1101,21 @@ local function shoppingEvents(db)
   return out, sum
 end
 
--- The shown tool tab's rows onto its Auctionator shopping list (its list button).
+-- The shown tool tab's rows onto its Auctionator shopping list (its list button); with nothing to put there, the old list
+-- goes (f.oldList).
 function UI.AHPanelPutList()
   local f, tool = panel, TOOLS[tab]
   if not (f and tool) then return end
   local H = A.History
   if not H.CanCreateShoppingList() then return A.Print(A.L["Auctionator Lists are not available"]) end
-  local specs = tool.listSpecs and tool.listSpecs(f.toolRows or {}) or rowSpecs(f.events)
-  if #specs == 0 then return A.Print(A.L["Nothing to add"]) end
+  local specs = toolSpecs(tool, f.toolRows or {}, f.events)
+  if #specs == 0 then
+    if not f.oldList then return A.Print(A.L["Nothing to add"]) end
+    local ok, why = H.DeleteShoppingList(tool.list)
+    if ok == nil then return A.Print(A.L["Auctionator List not saved: %s"]:format(tostring(why))) end
+    A.Print(A.L["Old Auctionator List \"%s\" removed: nothing to buy now"]:format(tool.list))
+    return UI.RefreshAHPanel()
+  end
   local n, err, st
   if tool.replace then n, err = H.CreateShoppingList(tool.list, specs) else n, err, st = H.UpdateShoppingList(tool.list, specs) end
   if not n then return A.Print(A.L["Auctionator List not saved: %s"]:format(tostring(err))) end

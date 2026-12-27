@@ -3318,6 +3318,8 @@ AGB.AddLocale({ "zhTW" }, function(L)
   L["Auctionator List \"%s\": %d items%s"] = "Auctionator 清單「%s」：%d 件%s"
   L["Auctionator List \"%s\": %d materials%s"] = "Auctionator 清單「%s」：%d 種材料%s"
   L["Nothing to add"] = "沒有可新增的內容"
+  L["Nothing to buy here now. A click removes the old Auctionator List \"%s\"."] = "這裡現在沒有可購買的物品。點擊會移除舊的 Auctionator 清單「%s」。"
+  L["Old Auctionator List \"%s\" removed: nothing to buy now"] = "已移除舊的 Auctionator 清單「%s」：現在沒有可購買的物品"
   L["%d cooldown recipes, by profit per day."] = "%d 個冷卻配方，依每天利潤排序。"
   L["%d timers on your characters, %d ready."] = "你的角色有 %d 個計時，%d 個已就緒。"
   L["%d recipes (%s)."] = "%d 個配方（%s）。"

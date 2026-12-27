@@ -14776,7 +14776,7 @@ do
           local msg = printed[1] or ""
           local got = PG.data.shoppingLists[L]
           local said = tonumber(msg:match('^Auctionator List ".-": (%d+) items'))
-          check(said or msg == "Nothing to add", where .. ": list button said " .. msg)
+          check(said, where .. ": list button said " .. msg)
           if said then
             listed = listed + 1
             check(#got == said, string.format("%s: said %d items, the list has %d", where, said, #got))

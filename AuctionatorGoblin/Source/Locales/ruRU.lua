@@ -3318,6 +3318,8 @@ AGB.AddLocale({ "ruRU" }, function(L)
   L["Auctionator List \"%s\": %d items%s"] = "Список Auctionator \"%s\": %d предм.%s"
   L["Auctionator List \"%s\": %d materials%s"] = "Список Auctionator \"%s\": %d материалов%s"
   L["Nothing to add"] = "Нечего добавлять"
+  L["Nothing to buy here now. A click removes the old Auctionator List \"%s\"."] = "Сейчас здесь нечего покупать. Щелчок удалит старый список Auctionator «%s»."
+  L["Old Auctionator List \"%s\" removed: nothing to buy now"] = "Старый список Auctionator «%s» удалён: сейчас нечего покупать"
   L["%d cooldown recipes, by profit per day."] = "Рецептов с перезарядкой: %d, по прибыли в день."
   L["%d timers on your characters, %d ready."] = "Таймеров на ваших персонажах: %d, готово: %d."
   L["%d recipes (%s)."] = "Рецептов: %d (%s)."

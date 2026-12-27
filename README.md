@@ -73,14 +73,14 @@
 
 1. **Find [Auctionator Goblin](https://www.curseforge.com/wow/addons/auctionator-goblin)** in the
    app, on your WoW: Forever install, and click *Install*. It needs
-   [Auctionator](https://github.com/Auctionator/Auctionator), a required dependency, so the app installs that too.
+   [Auctionator](https://www.curseforge.com/wow/addons/auctionator), a required dependency, so the app installs that too.
 2. **Restart the game completely** (a `/reload` does not load new addons) and log in. A short setup asks which mode
    you want, which of your characters sell, and whether to import history from Journalator, Forever Profiteer,
    Auctionator or TSM.
 
 **By hand:**
 
-1. **Install [Auctionator](https://github.com/Auctionator/Auctionator)** if you don't have it. Auctionator Goblin plugs into
+1. **Install [Auctionator](https://www.curseforge.com/wow/addons/auctionator)** if you don't have it. Auctionator Goblin plugs into
    it and uses its prices.
 2. **Download** `AuctionatorGoblin-<version>-forever.zip` from
    [CurseForge](https://www.curseforge.com/wow/addons/auctionator-goblin/files) or the
@@ -181,7 +181,7 @@ agent, install the `agb-api` skill. In Claude Code:
 
 ## Credits
 
-- [Auctionator](https://github.com/Auctionator/Auctionator) by plusmouse and its contributors: the prices,
+- [Auctionator](https://www.curseforge.com/wow/addons/auctionator) by plusmouse and its contributors: the prices,
   shopping lists and auction house tabs this addon plugs into. It is a separate addon and is not included.
 - [Journalator](https://github.com/Auctionator/Journalator): its history can be imported.
 - [TradeSkillMaster](https://tradeskillmaster.com): its Accounting export can be imported.

@@ -264,7 +264,7 @@ if panel then
     local l = listNamed("(AGB) AH panel")
     check(l and #l.items >= 1, "shift-click did not put the item on the (AGB) AH panel Auctionator List")
   end
-  -- the first tool tab whose list button writes a list ("nothing to put" moves on to the next tab)
+  -- the first tool tab whose list button writes a list ("Nothing to add" moves on to the next tab)
   local byKey, listed, nothing = {}, nil, 0
   for _, b in ipairs(panel.tabs) do if b.key then byKey[b.key] = b end end
   local oldPrint = A.Print
@@ -279,8 +279,13 @@ if panel then
         A.Print = oldPrint
         checkNoErrors(m[2] .. " list button")
         local l = listNamed(L)
-        if l and #l.items >= 1 then listed = L
-        elseif table.concat(said, "\n"):find("nothing to put", 1, true) then nothing = nothing + 1
+        if table.concat(said, "\n"):find(A.L["Nothing to add"], 1, true) then
+          -- right only when no row has a list entry: a Plan of Free up gold, merchant and craft steps has no AH buy
+          nothing = nothing + 1
+          for _, e in ipairs(panel.events) do
+            if e.spec then check(false, m[2] .. " list button added nothing though a row has a list entry"); break end
+          end
+        elseif l and #l.items >= 1 then listed = L
         else check(false, m[2] .. " list button did not write the " .. tostring(L) .. " shopping list") end
       end
     end

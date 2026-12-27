@@ -204,7 +204,15 @@ return {
       P.eq(bolt.qty % 5, 0, "bolt comes in whole packs of 5")
       P.eq(bolt.cost, bolt.qty * 1000, "a unit costs a fifth of the pack's 50s")
       P.expect(bars.qty <= 10 and bars.qty % 5 == 0, "never more than the merchant's two packs", bars.qty)
-      P.eq(plain(P, pv.chips.merchant:GetText()), "Merchant 2", "the Merchant chip counts them")
+      -- under 100g a merchant buy pays the trade cost scaled to the amount (AGB-720): at 5g the 4c scraps pay too
+      local scraps = got[SCRAPS]
+      if P.expect(scraps, "Plan offers the 4c scraps at 5g") then
+        P.eq(scraps.qty, 100, "a hundred scraps, the most of one merchant item")
+        P.eq(scraps.cost, 400, "4c each")
+        P.eq(scraps.trade, A.Plan.Limits(50000).trade, "the trade cost is scaled to the 5g")
+        P.expect(scraps.net >= A.Plan.Limits(50000).minProfit, "their net clears the scaled Min profit", scraps.net)
+      end
+      P.eq(plain(P, pv.chips.merchant:GetText()), "Merchant 3", "the Merchant chip counts them")
 
       P.step("its row names the merchant and the zone")
       local row = rowOf(P, pv.list, function(d) return d == bolt or d.action == bolt end)

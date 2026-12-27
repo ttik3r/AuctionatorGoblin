@@ -1,6 +1,6 @@
 -- Plan filters (AGB-443): a chip per tool with its action count, a confidence menu, a count of what they hide, Reset
 -- filters, and the choice saved across a /reload. The default world's Plan holds three Disenchant actions (medium
--- confidence) and two Crafts (low).
+-- confidence), two Crafts (low) and eleven Stock steps, Free up gold (AGB-688: one high, five medium, five low).
 
 local function planView(P) return P.view().pages.goldmaking.planView end
 
@@ -32,9 +32,11 @@ return {
       P.wait(3) -- Disenchant and Vendor walk Auctionator's prices over a few frames
       local pv = planView(P)
       local by = listed(pv)
-      if not P.expect((by.de or 0) == 3 and (by.craft or 0) == 2 and #pv.result.actions == 5, "the Plan holds 3 Disenchant actions and 2 Crafts") then return end
+      if not P.expect((by.de or 0) == 3 and (by.craft or 0) == 2 and (by.stock or 0) == 11 and #pv.result.actions == 16,
+        "the Plan holds 3 Disenchant actions, 2 Crafts and 11 Stock steps") then return end
       P.eq(chip(P, pv, "de"), "Disenchant 3", "the Disenchant chip counts its three actions")
       P.eq(chip(P, pv, "craft"), "Craft 2", "the Craft chip counts its actions")
+      P.eq(chip(P, pv, "stock"), "Stock 11", "the Stock chip counts its steps")
       P.eq(chip(P, pv, "buy"), "Buy 0", "a tool with nothing to do counts 0")
       P.eq(plain(P, pv.riskMenu.frame:GetText()), "Any confidence", "the confidence menu starts on Any confidence")
       P.eq(pv.result.hidden, 0, "nothing is hidden at first")
@@ -49,19 +51,25 @@ return {
       P.eq(st.planRisk, "medium", "the pick is saved")
       P.eq(plain(P, pv.riskMenu.frame:GetText()), "Medium+ confidence", "the menu names the floor")
       by = listed(pv)
-      P.expect((by.craft or 0) == 0 and (by.de or 0) == 3, "the Crafts (low) leave, the three medium Disenchants stay")
-      P.eq(pv.result.hidden, 2, "the Plan counts two hidden actions")
-      P.expect(plain(P, pv.note:GetText()):find("2 hidden by filters", 1, true), "the summary bar says 2 hidden by filters", pv.note:GetText())
+      P.expect((by.craft or 0) == 0 and (by.de or 0) == 3 and (by.stock or 0) == 6,
+        "the low ones leave (2 Crafts, 5 Stock), the three medium Disenchants and 6 Stock steps stay")
+      P.eq(pv.result.hidden, 7, "the Plan counts seven hidden actions")
+      P.expect(plain(P, pv.note:GetText()):find("7 hidden by filters", 1, true), "the summary bar says 7 hidden by filters", pv.note:GetText())
       P.expect(pv.reset:IsShown(), "Reset filters is offered")
       P.eq(chip(P, pv, "craft"), "Craft 0", "the Craft chip counts only what clears the floor")
       for _, a in ipairs(pv.result.actions) do
         P.eq(a.net, net[a.itemID], "nothing is priced again: " .. tostring(a.itemName) .. " keeps its expected profit")
       end
 
-      P.step("High confidence: nothing in the Plan reaches it, and the Plan says why it is empty")
+      P.step("High confidence: one Stock step reaches it; with Stock off too the Plan is empty and says why")
       P.choose(pv.riskMenu.frame, "High confidence")
       P.eq(st.planRisk, "high", "High is saved")
-      P.eq(#pv.result.actions, 0, "no action is high")
+      by = listed(pv)
+      P.expect((by.stock or 0) == 1 and #pv.result.actions == 1, "only the one high Stock step stays")
+      P.eq(pv.result.hidden, 15, "the other fifteen are hidden")
+      P.click(pv.chips.stock)
+      P.eq(#pv.result.actions, 0, "nothing is left")
+      P.eq(pv.result.hidden, 16, "all sixteen are hidden")
       P.eq(#pv.rows, 0, "the table is empty")
       P.see("Every action is hidden by the filters (" .. pv.result.hidden .. "). Reset the filters to see the plan.")
       P.look("plan filters, everything hidden")
@@ -70,7 +78,7 @@ return {
       P.click(pv.reset)
       P.eq(st.planRisk, nil, "Reset clears the confidence floor")
       P.eq(st.planKindsOff, nil, "and the tools turned off")
-      P.eq(#pv.result.actions, 5, "the five actions are back")
+      P.eq(#pv.result.actions, 16, "the sixteen actions are back")
       P.expect(not pv.reset:IsShown(), "Reset filters goes away")
       P.eq(plain(P, pv.riskMenu.frame:GetText()), "Any confidence", "the menu is back on Any confidence")
 
@@ -78,23 +86,24 @@ return {
       P.click(pv.chips.de)
       P.expect(st.planKindsOff and st.planKindsOff.de == true, "the chip saves Disenchant as off")
       by = listed(pv)
-      P.expect((by.de or 0) == 0 and (by.craft or 0) == 2, "the three Disenchant actions leave, the Crafts stay")
+      P.expect((by.de or 0) == 0 and (by.craft or 0) == 2 and (by.stock or 0) == 11, "the three Disenchant actions leave, the Crafts and Stock stay")
       P.eq(chip(P, pv, "de"), "Disenchant 3", "the chip still counts its 3 actions")
       P.expect(not pv.chips.de.selected, "the chip no longer shows as on")
       P.eq(pv.result.hidden, 3, "three actions are hidden")
       P.expect(plain(P, pv.note:GetText()):find("3 hidden by filters", 1, true), "the summary bar says 3 hidden by filters", pv.note:GetText())
       P.expect(pv.reset:IsShown(), "Reset filters is offered")
-      P.expect(#pv.result.steps == 2 and pv.result.steps[1].kind == "craft" and pv.result.steps[2].kind == "craft",
-        "the gold goes to what is left: the Crafts are steps 1 and 2")
+      local steps, crafts = pv.result.steps, 0
+      for _, a in ipairs(steps) do if a.kind == "craft" then crafts = crafts + 1 end end
+      P.expect(#steps == 13 and crafts == 2 and steps[1].kind == "stock", "the gold goes to what is left: both Crafts are steps, after Free up gold")
       P.look("plan filters, Disenchant off")
 
       P.step("Ctrl-click a chip keeps only that tool, Shift-click shows every tool again")
       P.ctrlClick(pv.chips.craft)
       by = listed(pv)
-      P.expect((by.craft or 0) == 2 and (by.de or 0) == 0 and #pv.result.actions == 2, "only Craft is on")
+      P.expect((by.craft or 0) == 2 and #pv.result.actions == 2, "only Craft is on")
       P.shiftClick(pv.chips.craft)
       P.eq(st.planKindsOff, nil, "Shift-click turns every tool on")
-      P.eq(#pv.result.actions, 5, "all five actions are back")
+      P.eq(#pv.result.actions, 16, "all sixteen actions are back")
 
       P.step("the time stays when the filters are reset")
       P.click("Week (7d)")
@@ -106,10 +115,11 @@ return {
       P.eq(st.planKindsOff, nil, "tools on again")
       P.eq(st.planRisk, nil, "any confidence again")
 
-      P.step("leave the filters on for the reload: Disenchant off, Medium+ confidence")
+      P.step("leave the filters on for the reload: Disenchant and Stock off, Medium+ confidence")
       P.click(pv.chips.de)
+      P.click(pv.chips.stock)
       P.choose(pv.riskMenu.frame, "Medium+ confidence")
-      P.eq(#pv.result.actions, 0, "with Disenchant off and Medium+ nothing is left")
+      P.eq(#pv.result.actions, 0, "with Disenchant and Stock off and Medium+ nothing is left")
     end,
     function(P)
       local A = P.A
@@ -117,18 +127,20 @@ return {
       P.step("after a reload the Plan keeps the filters")
       P.eq(st.planRisk, "medium", "the confidence floor is still saved")
       P.expect(st.planKindsOff and st.planKindsOff.de == true, "Disenchant is still off")
+      P.expect(st.planKindsOff and st.planKindsOff.stock == true, "Stock is still off")
       P.open("plan")
       P.wait(3)
       local pv = planView(P)
       P.eq(plain(P, pv.riskMenu.frame:GetText()), "Medium+ confidence", "the menu shows Medium+ confidence")
       P.expect(not pv.chips.de.selected, "the Disenchant chip is off")
       P.eq(chip(P, pv, "de"), "Disenchant 3", "and still counts its actions")
+      P.expect(not pv.chips.stock.selected, "the Stock chip is off")
       P.eq(#pv.result.actions, 0, "the Plan is as the player left it")
       P.expect(pv.reset:IsShown(), "Reset filters is offered")
       P.see("Every action is hidden by the filters (" .. pv.result.hidden .. ")")
       P.look("plan filters after a reload")
       P.click(pv.reset)
-      P.eq(#pv.result.actions, 5, "Reset filters brings the Plan back")
+      P.eq(#pv.result.actions, 16, "Reset filters brings the Plan back")
     end,
   },
 }

@@ -82,10 +82,20 @@ local function rowWith(P, text)
   for _, r in ipairs(rows(P)) do if r:find(text, 1, true) then return r end end
 end
 
+-- AGB-682: the topic header over the lines, each line indented under it.
+local function under(P, head, label)
+  local at
+  for _, ln in ipairs(GameTooltip._lines or {}) do
+    local text = (ln.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    if text == head then at = true elseif at and text:find(label, 1, true) then return text:find("^  ") ~= nil end
+  end
+  return false
+end
+
 return {
   name = "agb-494-mob-tooltip",
   title = "A player hovers a mob they farmed and reads what a kill is worth, its best drops and what skinning gave, sets Skinning to wait for Shift, and turns the lines off",
-  covers = { "agb-494-mob-tooltip" },
+  covers = { "agb-494-mob-tooltip", "agb-682-tooltip-headers" },
   features = { "What gets counted" },
   boot = { pro = false, data = "empty" },
   run = function(P)
@@ -113,6 +123,7 @@ return {
     local per = rowWith(P, "Per kill")
     P.expect(per and per:find(money(mob.perKill), 1, true) and per:find("(4 kills)", 1, true),
       "a Per kill row with the average and the kills", per or P.tooltip())
+    P.expect(under(P, "AGB Mobs", "Per kill"), "the mob lines are indented under an AGB Mobs header", P.tooltip())
     local dust = rowWith(P, C_Item.GetItemNameByID(DUST))
     P.expect(dust and dust:find("75%", 1, true) and dust:find(money(mob.looted[DUST].value / 4), 1, true),
       "the dust dropped on 3 of 4 kills, its share of a kill right", dust or P.tooltip())

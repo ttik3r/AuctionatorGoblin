@@ -325,11 +325,11 @@ function UI.CreateBagsColumns(parent)
     if WAY_MODULE[action] then
       local section, card = A.Settings.ModuleCard(WAY_MODULE[action])
       local path = L["Settings > %s"]:format(A.Settings.Place(section, card))
-      col.settings = UI.SettingsLink(body, path, section, card)
-      col.settings.path = path
-      col.settings:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
-      col.settings:SetFrameLevel(body:GetFrameLevel() + 30) -- over the rows the way's items still list
-      col.settings:Hide()
+      col.link = UI.SettingsLink(body, path, section, card)
+      col.link.path = path
+      col.link:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
+      col.link:SetFrameLevel(body:GetFrameLevel() + 30) -- over the rows the way's items still list
+      col.link:Hide()
     end
     col.thumb = body:CreateTexture(nil, "OVERLAY")
     col.thumb:SetWidth(3)
@@ -770,7 +770,7 @@ function UI.CreateBagsColumns(parent)
         col.head.amount:SetText(S.Color(U.CoinsShort(cd.total), "num") .. (bc.showPct and "  " .. pctText(pctOf(cd.win)) or ""))
         col.empty:SetText(msg or "")
         col.empty:SetShown(msg ~= nil)
-        if col.settings then col.settings:Hide() end
+        if col.link then col.link:Hide() end
       else
         local sum = g and sellSum(g.items, win) or { now = 0, before = 0 }
         col.head.name:SetText(string.format("%s%s|r %s· %d|r", SA.COLOR[col.action], SA.GROUP_LABEL[col.action], GREY, g and g.count or 0))
@@ -780,9 +780,9 @@ function UI.CreateBagsColumns(parent)
         local off = way and not A.Modules.On(way)
         col.empty:SetText(off and L["%s is off"]:format(A.Modules.Label(way)) or (not g and EMPTY[col.action] or ""))
         col.empty:SetShown(off or not g)
-        if col.settings then
+        if col.link then
           -- the whole path, or Settings alone where the column is too narrow for it
-          local link = col.settings
+          local link = col.link
           if off then
             link:SetText(link.path); link.fit()
             if link:GetWidth() > col.body:GetWidth() - 16 then link:SetText(L["Settings"]); link.fit() end

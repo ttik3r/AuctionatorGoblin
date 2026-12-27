@@ -21,13 +21,13 @@ return {
     P.click(bc.viewButtons.sell)
     local col
     for _, c in ipairs(bc.cols) do if c.action == "de" then col = c end end
-    if not P.expect(col and col.settings and col.settings:IsVisible(), "the Disenchant column shows its settings link") then return end
+    if not P.expect(col and col.link and col.link:IsVisible(), "the Disenchant column shows its settings link") then return end
 
     P.step("the smallest window with the largest text")
     P.size(840, 498)
     P.textSize("largest")
     P.wait(1)
-    local link = col.settings
+    local link = col.link
     P.expect(link:GetRight() <= col.body:GetRight(), "the link ends inside its column", tostring(link:GetRight() - col.body:GetRight()))
     P.look("bags with Disenchant off, smallest")
     P.click(link)

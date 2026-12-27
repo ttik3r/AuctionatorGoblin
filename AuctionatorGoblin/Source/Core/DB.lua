@@ -27,6 +27,7 @@ local function defaults()
     weeksBW = {},      -- same for candlesBW
     scanDiff = {},     -- [house][itemID] = { {t, units, lowest price, own units, listings, units by time-left band x4}, ... } last scans, see Recorder/ScanDiff
     scanAll = {},      -- [house][itemID] = "t,units,pairs,hours,before,dropped": every scanned item's running tally, see Recorder/ScanDiff
+    priceHours = {},   -- [house][itemID] = "hour;low,low,...": the lowest price of each hour of the last 24, see Recorder/PriceHours
     scanRows = {},     -- [house][scan family] = row counts of the last scans, to spot a cut-short scan (Recorder/ScanDiff)
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p, d, th, su, cd }, see Ledger/Crafting, Ledger/LevelUp
@@ -1153,6 +1154,7 @@ local function migrate(db, from, init)
   if type(db.placePoints) ~= "table" then db.placePoints = {} end -- map points of the Farming places (Ledger/PlacePoints)
   if type(db.scanDiff) ~= "table" then db.scanDiff = {} end -- scan rings for the sell speed (Recorder/ScanDiff)
   if type(db.scanAll) ~= "table" then db.scanAll = {} end -- every scanned item's tally (Recorder/ScanDiff)
+  if type(db.priceHours) ~= "table" then db.priceHours = {} end -- the last 24 hours' lows (Recorder/PriceHours)
   if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
   if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
   if type(db.ignoredItems) ~= "table" then db.ignoredItems = {} end -- items left out of every list (Ledger/IgnoredItems)
@@ -1305,7 +1307,7 @@ function DB.ApplyData(data)
   AGB_DB = defaults()
   -- this machine's state, not the ledger's: own auctions, cooldowns, and which Auctionator lists the Ledger made or
   -- still has to push
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanAll", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "levelUpPlans", "knownRecipes", "recipeSeen", "merchantItems", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanAll", "priceHours", "scanRows", "gold", "inv", "worth", "recipes", "enchants", "profSkill", "levelUpPlans", "knownRecipes", "recipeSeen", "merchantItems", "reputation", "placePoints", "canDE", "classes", "serviceSpells", "lockpicking", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset",
     "owned", "cooldowns", "shoppingMirrorGone", "shoppingPending", "shoppingLists", "shoppingSent", "listsRenamed", "listsToAGB", "listsDropped" }) do
     if old[k] ~= nil then AGB_DB[k] = old[k] end
   end
@@ -1451,6 +1453,7 @@ function DB.EraseRecords()
   AGB_DB.weeksBW = old.weeksBW or AGB_DB.weeksBW
   AGB_DB.scanDiff = old.scanDiff or AGB_DB.scanDiff
   AGB_DB.scanAll = old.scanAll or AGB_DB.scanAll
+  AGB_DB.priceHours = old.priceHours or AGB_DB.priceHours
   AGB_DB.scanRows = old.scanRows or AGB_DB.scanRows
   AGB_DB.gold = old.gold or AGB_DB.gold
   AGB_DB.inv = old.inv or AGB_DB.inv

@@ -91,6 +91,7 @@ Source/Ledger/Chime.lua
 Source/Ledger/BagSlots.lua
 Source/Ledger/UndercutScan.lua
 Source/Ledger/MassBuy.lua
+Source/Ledger/Flip.lua
 Source/Ledger/ItemPick.lua
 Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
@@ -126,6 +127,7 @@ Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
 Source/Recorder/ScanDiff.lua
 Source/Recorder/PriceLevels.lua
+Source/Recorder/PriceHours.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
 Source/Recorder/Merchant.lua
@@ -195,6 +197,7 @@ Source/UI/Minimap.lua
 Source/UI/BagsList.lua
 Source/UI/BagsColumns.lua
 Source/UI/MassBuyPane.lua
+Source/UI/FlipPane.lua
 Source/UI/AHPanel.lua
 Source/UI/SellGuard.lua
 Source/UI/MailHelper.lua

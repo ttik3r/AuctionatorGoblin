@@ -27,6 +27,11 @@
 --                   when Auctionator's data (History.Stamp) or the hour change, only after P.TTL seconds. Records
 --                   never walk it again: the flip ROI and held units of its candidates follow the records, your
 --                   stock and the minute at once.
+--   Small()         the deals of the last walk that make a profit under opts.minProfit per unit (st.lowProfit), as Compute
+--                   rows, unsorted: the Flip tab judges a deal by its whole quantity. The table is the memo's: do not change it.
+--   WalkIDs()       { [itemID] = true } of every deal of the last walk, small ones too (Recorder/PriceHours.lua)
+--   Blind()         why the last walk could find no deal: "stale" (most items have no price today), "gap" (most were not
+--                   scanned the day before, so a low price may have held since) or nil
 --   Subscribe(fn)   fn() after every finished walk (a page shows the new picks).
 --   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }). Finishes
 --                   the first walk at once: a Scan needs its result now.
@@ -124,7 +129,7 @@ end
 
 -- Price side of one item key (Auctionator's data and the settings, no records): a candidate { itemID, key, current,
 -- value, safe, pct, profit, volume, days }, or nil and the st field that counts why it dropped out (nil: not an item
--- key). The usual price is the recency-weighted one: a 14-day median overstates what a dip resells for (by ~25% on
+-- key), with the candidate as a third value when only its profit per unit is too low. The usual price is the recency-weighted one: a 14-day median overstates what a dip resells for (by ~25% on
 -- past dips, docs/deal-math.md); the profit rests on the safe price, the usual price less its volatility.
 local function candidate(key, c)
   local id = tonumber(key:match("^(%d+)$"))
@@ -134,6 +139,7 @@ local function candidate(key, c)
   if c.ageOf(id) ~= 0 then return nil, "stale" end -- not seen today (unknown counts as not today)
   local q = c.qualityOf(key, c.now)
   if not (q and q.price and q.price > 0 and (q.days or 0) >= P.MIN_DAYS) then return nil, "noHistory" end
+  if (q.gap or 0) > 0 then c.gaps = (c.gaps or 0) + 1 end
   if not (q.sigma and q.sigma < A.DealMath.MAX_SIGMA) then return nil, "volatile" end
   if not (q.volume and q.volume >= c.minVolume) then return nil, "lowVolume" end
   if current > q.price * c.pct then return nil, "notCheap" end
@@ -141,9 +147,11 @@ local function candidate(key, c)
   if q.held then return nil, "settled" end -- a low that held since the previous scan is the new price: the usual lags behind
   if (q.gap or 0) > 0 then return nil, "unscanned" end -- the day before was not scanned: the low may have held since then
   local profit = A.Market.AfterCut(q.safe, nil, c.cut) - current
-  if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
-  return { itemID = id, key = key, current = current, value = q.price, safe = q.safe, pct = current / q.price, profit = profit,
-    volume = q.volume, days = q.days }
+  if profit <= 0 then return nil, "lowProfit" end
+  local cand = { itemID = id, key = key, current = current, value = q.price, safe = q.safe, pct = current / q.price,
+    profit = profit, volume = q.volume, days = q.days }
+  if profit < c.minProfit then return nil, "lowProfit", cand end
+  return cand
 end
 
 -- Record side of a candidate: the units held and the flip ROI. Returns a new row.
@@ -158,16 +166,18 @@ local function pick(cand, c)
     profit = cand.profit, volume = cand.volume, days = cand.days, held = held, flips = flips, flipROI = flipROI, score = score }
 end
 
--- One key: a candidate into cands, or the reason it dropped out counted in st (keys that are not item keys count nowhere).
-local function count(key, c, st, cands)
+-- One key: a candidate into cands, or the reason it dropped out counted in st (keys that are not item keys count nowhere);
+-- one with too low a profit per unit goes into small (when given).
+local function count(key, c, st, cands, small)
   if type(key) ~= "string" then return end
-  local r, why = candidate(key, c)
+  local r, why, low = candidate(key, c)
   if r then
     st.seen = st.seen + 1
     cands[#cands + 1] = r
   elseif why then
     st.seen = st.seen + 1
     st[why] = st[why] + 1
+    if low and small then small[#small + 1] = low end
   end
 end
 
@@ -187,7 +197,7 @@ local function rank(rows)
   end)
 end
 
--- scanMemo: the last finished walk { hard, soft, t, cands, st }. walk: the running one, with its key list, c and
+-- scanMemo: the last finished walk { hard, soft, t, cands, small, st }. walk: the running one, with its key list, c and
 -- position i.
 local memo, scanMemo, walk, trustMemo
 local listeners = {}
@@ -214,11 +224,12 @@ local function advance(w, all, from)
   local keys, c, st, cands, i, n = w.keys, w.c, w.st, w.cands, w.i, #w.keys
   while i < n do
     i = i + 1
-    count(keys[i], c, st, cands)
+    count(keys[i], c, st, cands, w.small)
     if stop and clock() >= stop then break end
   end
   w.i = i
   if i < n then C_Timer.After(0, function() advance(w) end); return end
+  w.gaps = c.gaps or 0
   walk, w.keys, w.c = nil, nil, nil
   scanMemo = w
   if C_Timer then C_Timer.After(0, notify) else notify() end
@@ -232,7 +243,7 @@ local function start(hard, soft, c, st)
   for k in A.History.Keys() do keys[#keys + 1] = k end
   local sst = {}
   for k, v in pairs(st) do sst[k] = v end
-  walk = { hard = hard, soft = soft, t = c.now, c = c, keys = keys, i = 0, cands = {}, st = sst }
+  walk = { hard = hard, soft = soft, t = c.now, c = c, keys = keys, i = 0, cands = {}, small = {}, st = sst }
   advance(walk, false, from)
 end
 
@@ -303,6 +314,34 @@ function P.Compute(opts)
     if maxP then memo.capped = m else memo.none = m end
   end
   return rows, st
+end
+
+function P.Small()
+  P.Compute() -- starts the walk when one is due and keeps the memo to the records
+  if not (scanMemo and memo and memo.scan == scanMemo and A.Modules.On("sniper") and A.DB.ready) then return {} end
+  if memo.small then return memo.small end
+  local db, now, rows = A.DB.Get(), time(), {}
+  local c = { heldOf = function(id) return P.Held(id, db, now) end, roiOf = defaultROI }
+  for _, cand in ipairs(scanMemo.small) do
+    if not A.IgnoredItems.Is(db, cand.itemID) then rows[#rows + 1] = pick(cand, c) end
+  end
+  memo.small = rows
+  return rows
+end
+
+function P.Blind()
+  local st = scanMemo and scanMemo.st
+  if not st or st.seen == 0 then return nil end
+  if st.stale * 2 > st.seen then return "stale" end
+  if scanMemo.gaps * 2 > st.seen then return "gap" end
+end
+
+function P.WalkIDs()
+  local out = {}
+  for _, list in ipairs(scanMemo and { scanMemo.cands, scanMemo.small } or {}) do
+    for _, cand in ipairs(list) do out[cand.itemID] = true end
+  end
+  return out
 end
 
 -- The trust of a deal (Trust.Assess at the open AH, at the price now and the Sniper's cut), kept on the row as row.trust.

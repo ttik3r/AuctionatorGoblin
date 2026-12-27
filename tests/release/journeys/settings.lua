@@ -846,7 +846,7 @@ return {
       PlaySound = function() sounds = sounds + 1 end
       P.ah(true)
       local panel = A.UI.AHPanelFrame()
-      for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
+      for _, tab in ipairs(panel.tabs) do if tab.key == "plan" then P.click(tab); break end end
       -- A press on a finished scan starts the next one; each press searches one item.
       local function scanAll()
         for _ = 1, 40 do

@@ -782,6 +782,36 @@ local function ahPass(ctx, cell)
       end
       PH.Undercuts, US.Skipped = realUnder, realSkipped
       A.UI.RefreshAHPanel()
+      if pro then -- the Flip tab (AGB-727): checked, every number at its widest, floating
+        local F, pane = A.Flip, A.UI.AHPanelFlipPane()
+        for _, tab in ipairs(f.tabs) do if tab.key == "flip" then PG.clickFrame(tab) end end
+        PG.clickFrame(pane.btn)
+        ctx.tick(2)
+        state("flip checked")
+        local id = pane:Selected()
+        local view, step, hours = F.View, F.Step, A.PriceHours.Get
+        local wide = 9999999
+        local v = { kind = "buy", usual = wide, current = wide, age = 0, max = wide, list = wide, each = wide, volume = "high", perDay = 9999,
+          held = 0, cap = 9999, t = time() - 540, spent = 0, bought = 0,
+          plan = { qty = 9999, cost = 9999999999, low = wide - 1, top = wide, list = wide, wall = { unit = wide, qty = 99999 }, back = 9999999999, profit = 9999999999, hours = 40 } }
+        for k, x in pairs(id and view(id, time()) or {}) do if v[k] == nil then v[k] = x end end
+        F.View = function() return v end
+        F.Step = function() return "confirm", { qty = 9999, totalPrice = 9999999999, cost = 9999999999, days = 99 } end
+        A.PriceHours.Get = function() local h = {}; for i = 1, A.PriceHours.HOURS do h[i] = wide end return h end
+        pane:Render()
+        state("flip at its widest")
+        for _, kind in ipairs({ "check", "wait", "skip" }) do
+          v.kind, v.why, v.plan, v.t = kind, kind == "skip" and "gap" or nil, nil, nil
+          F.Step = function() return "next", id end
+          pane:Render()
+          state("flip " .. kind .. " at its widest")
+        end
+        F.View, F.Step, A.PriceHours.Get = view, step, hours
+        PG.clickFrame(f.floatBtn)
+        state("floating")
+        PG.clickFrame(f.floatBtn)
+        F.Clear()
+      end
       if pro and f.mass then -- the Mass buy tab with an order, then a run: running, paused, stopped (AGB-534)
         local mb = f.mass
         for _, tab in ipairs(f.tabs) do if tab.key == "massbuy" then PG.clickFrame(tab) end end

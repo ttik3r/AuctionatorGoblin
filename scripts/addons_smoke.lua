@@ -164,7 +164,7 @@ if check(panel and panel:IsShown(), "ledger AH panel not shown") then
     if A.Modules.On("bags") then keys[#keys + 1] = "bags" end
     keys[#keys + 1] = "recent"
     keys[#keys + 1] = "undercut"
-    for _, m in ipairs(pro and A.UI.GOLD_MODES or {}) do if A.Modules.ToolOn(m[1]) then keys[#keys + 1] = m[1] end end
+    for _, m in ipairs(pro and A.UI.GOLD_MODES or {}) do if A.Modules.ToolOn(m[1]) then keys[#keys + 1] = m[1] == "snipe" and "flip" or m[1] end end
     if pro and A.Modules.On("sniper") then keys[#keys + 1] = "massbuy" end
     return table.concat(keys, ",")
   end
@@ -176,6 +176,7 @@ if check(panel and panel:IsShown(), "ledger AH panel not shown") then
         click(b, what); tickSeconds(0.3)
         checkNoErrors(what)
         if b.key == "massbuy" then check(panel.mass.frame:IsVisible() and panel.mass.startBtn:IsVisible(), what .. ": the Mass buy form is not shown")
+        elseif b.key == "flip" then check(A.UI.AHPanelFlipPane().frame:IsVisible(), what .. ": the Flip pane is not shown")
         else check(#panel.events > 0 or panel.empty:IsShown(), what .. ": neither rows nor the empty text") end
         keys[#keys + 1] = b.key
       end

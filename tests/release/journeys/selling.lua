@@ -76,7 +76,7 @@ return {
         local function buyLinen(last)
           P.ah(true)
           local panel = A.UI.AHPanelFrame()
-          for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
+          for _, tab in ipairs(panel.tabs) do if tab.key == "plan" then P.click(tab); break end end
           P.click(panel.scanBtn)
           P.wait(1)
           P.click(panel.open)
@@ -106,7 +106,7 @@ return {
         P.step("Put Linen Cloth on the Sniper's My list")
         P.ah(true)
         local panel = A.UI.AHPanelFrame()
-        for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
+        for _, tab in ipairs(panel.tabs) do if tab.key == "plan" then P.click(tab); break end end
         P.click(panel.open)
         P.open("snipe")
         P.click({ pattern = "^My list" })

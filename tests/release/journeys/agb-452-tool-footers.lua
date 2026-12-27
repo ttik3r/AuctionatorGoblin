@@ -52,7 +52,7 @@ return {
     P.step("scan the Deals at the AH, then read the Sniper footer")
     P.ah(true)
     local panel = A.UI.AHPanelFrame()
-    for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
+    for _, tab in ipairs(panel.tabs) do if tab.key == "plan" then P.click(tab); break end end
     local presses = 0
     while not A.Sniper.Status().done and presses < 40 do
       presses = presses + 1

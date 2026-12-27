@@ -34,6 +34,12 @@ local function buyLabel(st)
   return L["Buy next"]
 end
 
+-- The run of this tab: one the Flip tab started (Ledger/Flip.lua) is not shown or stepped here.
+local function runStatus()
+  local st = MB.Status()
+  return st.owner and { active = false } or st
+end
+
 local BAR_COLOR = { running = { 0.2, 0.5, 0.9 }, paused = { 0.8, 0.65, 0.1 }, done = { 0.2, 0.7, 0.3 }, ended = { 0.85, 0.45, 0.15 } }
 
 -- parent: the AH panel; bar: its bottom button bar; desc: the section line under the panel's heading (the run's state).
@@ -155,7 +161,7 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
     filledMax = want ~= "" and want or nil
   end
   local function locked() -- a run that can still buy holds the order it started with
-    local st = MB.Status()
+    local st = runStatus()
     return st.itemID ~= nil and not dismissed and (st.active or st.ended == "none")
   end
   local function setItem(id, link)
@@ -256,7 +262,7 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
 
   local msg -- the last click's refusal that is not the run's own note (a bad form, no run, paused)
   local function say(ok, why)
-    local st = MB.Status()
+    local st = runStatus()
     msg = (not ok and type(why) == "string" and why ~= st.note) and why or nil
   end
 
@@ -292,6 +298,7 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
 
   -- One step: the button, the key, the wheel. "ask": the Sniper's confirmation window.
   function pane:Press(fn)
+    if MB.Status().owner then return false end
     local ok, why, info = (fn or MB.Press)()
     if why == "ask" then
       msg = nil
@@ -321,7 +328,7 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
   function pane:Prefill(itemID, qty)
     if type(itemID) ~= "number" then return end
     if locked() then return end -- a run that can still buy keeps the order it started with
-    if MB.Status().itemID then dismissed = true end -- a finished run gives way to the new order
+    if runStatus().itemID then dismissed = true end -- a finished run gives way to the new order
     setItem(itemID)
     if type(qty) == "number" and qty >= 1 then qtyBox:SetText(tostring(math.min(qty, MB.MAX_QTY))) end
     msg = nil
@@ -426,7 +433,7 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
 
   function pane:Render()
     if not f:IsShown() then return end
-    local st = MB.Status()
+    local st = runStatus()
     local ready = A.Sniper.Ready()
     local run = st.itemID ~= nil and not dismissed
     running = run
@@ -522,12 +529,14 @@ function UI.CreateMassBuyPane(parent, bar, btnH, desc)
   return pane
 end
 
--- Key binding target (Bindings.xml): one Mass buy step. Silent outside Goblinomics or with the Sniper off; chat gets the
--- outcome while the panel's Mass buy tab is not on screen.
+-- Key binding target (Bindings.xml): one Mass buy step, or the Flip tab's button while that tab is on screen. Silent
+-- outside Goblinomics or with the Sniper off; chat gets the outcome while neither tab is on screen.
 function AGB_MassBuy()
   if not (A.Mode.Pro() and A.Modules.On("sniper")) then return end
   local pane = UI.AHPanelMassBuyPane and UI.AHPanelMassBuyPane()
   if pane and pane.frame:IsVisible() then pane:Press(); return end
+  local flip = UI.AHPanelFlipPane and UI.AHPanelFlipPane()
+  if flip and flip.frame:IsVisible() then flip:Press(); return end
   local ok, why, info = MB.Press()
   if why == "ask" then
     if UI.SniperAsk then UI.SniperAsk(info) end

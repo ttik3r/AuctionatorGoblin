@@ -1,0 +1,237 @@
+-- Tests for AGB-727: the Flip helper (Ledger/Flip.lua), Mass buy's owner, book and Revise, the Sniper's small-profit
+-- deals and the hourly lows (Recorder/PriceHours.lua). Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+return function(A, eq, fresh, NOW)
+  local F, MB, PH = A.Flip, A.MassBuy, A.PriceHours
+
+  -- ## The plan (pure) ----------------------------------------------------------------------------------
+  -- usual 4400, safe 4300, 5% cut, 70% share: max = min(3080, 4085 / 1.1 = 3713) = 3080
+  local function market(o)
+    local m = { itemID = 1, usual = 4400, list = 4300, cut = 0.05, pct = 0.7, perDay = 900 }
+    for k, v in pairs(o or {}) do m[k] = v end
+    return m
+  end
+  local function rows(...)
+    local out = {}
+    for i, r in ipairs({ ... }) do out[i] = { unit = r[1], qty = r[2], buyout = r[1] * r[2] } end
+    return out
+  end
+  local NONE = {}
+  local function choose(m, l, o)
+    o = o or {}
+    if o.commodity == nil then o.commodity = true end
+    o.cap = o.cap or 900
+    return F.Choose(m, l, o)
+  end
+  eq(F.MaxPrice(market(), 4300), 3080, "max: the buy share of the usual price")
+  eq(F.MaxPrice(market(), 3000), 2590, "max: a low list price leaves a tenth after the cut")
+  local p = choose(market(), rows({ 2600, 40 }, { 2700, 55 }, { 2900, 30 }, { 3300, 48 }))
+  eq(p.qty, 125, "plan: every unit under the max"); eq(p.cost, 40 * 2600 + 55 * 2700 + 30 * 2900, "plan: what they cost")
+  eq(p.top, 2900, "plan: the dearest unit taken"); eq(p.list, 4300, "plan: no wall, the safe price")
+  eq(p.profit, 125 * 4085 - p.cost, "plan: the profit after the cut"); eq(p.ahead, 48, "plan: what stands before you")
+  eq(p.verdict, "buy", "plan: buy")
+  p = choose(market(), rows({ 2600, 40 }, { 4200, 1400 }))
+  eq(p.list, 4199, "wall: 1c under it"); eq(p.wall and p.wall.qty, 1400, "wall: its units"); eq(p.qty, 40, "wall: still buys under the max")
+  p = choose(market(), rows({ 2600, 40 }, { 2700, 1400 }), { cap = 500 })
+  eq(p.qty, 0, "wall under the max you cannot buy out: no profit, no buy")
+  eq(p.why, "margin", "that wall: says why"); eq(p.max, F.MaxPrice(market(), p.list), "that wall: the max price follows the list price it leaves")
+  p = choose(market({ perDay = 60 }), rows({ 2600, 10 }, { 2700, 40 }), { cap = 60 })
+  eq(p.qty, 50, "a level you can buy out whole is no wall"); eq(p.list, 4300, "bought out: the full list price")
+  p = choose(market(), rows({ 2600, 400 }), { cap = 30 })
+  eq(p.qty, 30, "cap: a day of sales at most")
+  p = choose(market(), rows({ 2600, 400 }), { cap = 30, budget = 26000 })
+  eq(p.qty, 10, "budget: what the gold pays for")
+  p = choose(market({ perDay = false }), rows({ 2600, 1 }, { 4000, 1 }), { cap = 1 })
+  eq(p.list, 3999, "sales unknown: under the cheapest one left"); eq(p.hours, nil, "sales unknown: no time to sell")
+  p = choose(market(), rows({ 2600, 10 }, { 2650, 10 }), { truncated = true })
+  eq(p.qty, 0, "a search cut short: never above the last price it showed")
+  p = choose(market(), rows({ 3300, 40 }, { 4200, 5 }))
+  eq(p.qty, 0, "over the max: nothing"); eq(p.verdict, "wait", "over the max by under a third: wait")
+  p = choose(market(), rows({ 4200, 40 })); eq(p.verdict, "skip", "far over the max: skip"); eq(p.why, "dear", "skip: says why")
+  p = choose(market(), rows()); eq(p.why, "none", "nothing listed: skip")
+  p = choose(market({ list = NONE.x }), rows({ 2600, 5 })); eq(p.verdict, "buy", "a missing override keeps the list price")
+  local noList = market(); noList.list = nil
+  p = choose(noList, rows({ 2600, 5 })); eq(p.verdict, "skip", "no safe price: skip")
+  p = choose(market(), rows({ 2600, 5 }), { cap = 0 }); eq(p.why, "held", "you hold a day of sales already: skip")
+  p = choose(market(), rows({ 2600, 5 }), { budget = 100 }); eq(p.why, "gold", "no gold for one: skip")
+  -- gear: whole listings only
+  p = choose(market({ perDay = 60 }), rows({ 2600, 20 }, { 2700, 3 }), { commodity = false, cap = 15 })
+  eq(p.qty, 3, "gear: a listing over the cap is passed over"); eq(p.cost, 8100, "gear: its buyout")
+
+  -- ## Hourly lows ------------------------------------------------------------------------------------
+  fresh()
+  local db = A.DB.Get()
+  local H = 3600
+  local t0 = math.floor(NOW / H) * H
+  PH.Add(db, "h", { [7] = { q = 5, p = 100 } }, { [7] = true }, t0 - 3 * H)
+  PH.Add(db, "h", { [7] = { q = 5, p = 90 } }, { [7] = true }, t0 - 3 * H + 60)
+  PH.Add(db, "h", { [7] = { q = 5, p = 95 } }, { [7] = true }, t0 - 3 * H + 120)
+  PH.Add(db, "h", { [7] = { q = 5, p = 120 }, [8] = { q = 1, p = 5 } }, { [7] = true }, t0)
+  local s = PH.Read(db.priceHours.h[7], t0)
+  eq(#s, 24, "hours: one cell each of the last 24"); eq(s[24], 120, "hours: now last"); eq(s[21], 90, "hours: an hour keeps its lowest")
+  eq(s[22], false, "hours: no scan, no price"); eq(db.priceHours.h[8], nil, "hours: only the items asked for")
+  PH.Add(db, "h", { [7] = { q = 5, p = 50 } }, { [7] = true }, t0 + 30 * H)
+  s = PH.Read(db.priceHours.h[7], t0 + 30 * H)
+  eq(s[24], 50, "hours: a day later only the new one"); eq(s[1], false, "hours: the old ones are gone")
+  PH.Prune(db, t0 + 60 * H); eq(next(db.priceHours), nil, "hours: dropped a day after the last scan")
+  local agg, ids = {}, {}
+  for i = 1, PH.MAX_ITEMS + 5 do agg[i] = { q = 1, p = i }; ids[i] = true end
+  PH.Add(db, "h", agg, ids, t0)
+  local n = 0
+  for _ in pairs(db.priceHours.h) do n = n + 1 end
+  eq(n <= PH.MAX_ITEMS, true, "hours: capped")
+  eq(PH.Read("garbage", t0)[24], false, "hours: a damaged entry reads as no data")
+
+  -- ## The run: check, buy, confirm, with the AH mocked ------------------------------------------------------
+  local names = { "C_AuctionHouse", "Enum", "C_Container", "C_Item", "GetMoney", "time", "GetTime", "NUM_BAG_SLOTS" }
+  local saved = {}
+  for _, k in ipairs(names) do saved[k] = rawget(_G, k) end
+  local clock = NOW
+  time = function() return clock end
+  GetTime = function() return clock end
+  GetMoney = function() return 10000000 end
+  local calls, book = {}, {}
+  local function count(prefix) local c = 0; for _, x in ipairs(calls) do if x:find(prefix, 1, true) == 1 then c = c + 1 end end; return c end
+  C_AuctionHouse = {
+    MakeItemKey = function(id) return { itemID = id } end,
+    SendSearchQuery = function(key) calls[#calls + 1] = "search:" .. key.itemID end,
+    IsThrottledMessageSystemReady = function() return true end,
+    GetNumCommoditySearchResults = function(id) return #(book[id] or {}) end,
+    GetCommoditySearchResultInfo = function(id, i) return book[id][i] end,
+    HasFullCommoditySearchResults = function() return true end,
+    StartCommoditiesPurchase = function(id, q) calls[#calls + 1] = "startc:" .. id .. ":" .. q end,
+    ConfirmCommoditiesPurchase = function(id, q) calls[#calls + 1] = "confirmc:" .. id .. ":" .. q end,
+    CancelCommoditiesPurchase = function() calls[#calls + 1] = "cancelc" end,
+  }
+  Enum = { AuctionHouseSortOrder = { Price = 4 } }
+  NUM_BAG_SLOTS = 1
+  C_Container = { GetContainerNumFreeSlots = function() return 16, 0 end, GetContainerNumSlots = function() return 16 end,
+    GetContainerItemInfo = function() return nil end }
+  C_Item = { GetItemMaxStackSizeByID = function() return 200 end }
+  local DM, P = A.DealMath, A.SniperPicks
+  local real = { q = DM.Quality, d = DM.SalesPerDay, held = P.Held, shown = P.Shown, small = P.Small, trust = P.Trust }
+  local quality = {}
+  DM.Quality = function(key) return quality[tonumber(key)] or { ok = false, reason = "noPrice" } end
+  DM.SalesPerDay = function(id) return quality[id] and quality[id].perDay end
+  P.Held = function() return 0 end
+  P.Trust = function() return nil end
+  local shown, small = {}, {}
+  P.Shown = function() return shown, {}, 0 end
+  P.Small = function() return small end
+  local function item(id, o)
+    local q = { ok = true, price = 4400, safe = 4300, current = 2600, age = 0, gap = 0, volume = 200, perDay = 900 }
+    for k, v in pairs(o or {}) do q[k] = v end
+    quality[id] = q
+    return { itemID = id, key = tostring(id), current = q.current, value = q.price, safe = q.safe, volume = q.volume,
+      profit = A.Market.AfterCut(q.safe, nil, 0.05) - q.current }
+  end
+  local function open()
+    A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+    A.Events.Dispatch("COMMODITY_PURCHASE_FAILED")
+    fresh(); MB.Clear(); F.Clear(); calls, book = {}, {}
+    A.Events.Dispatch("AUCTION_HOUSE_SHOW")
+  end
+  local function answer(id) A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", id) end
+  local function list(...)
+    local out = {}
+    for i, r in ipairs({ ... }) do out[i] = { unitPrice = r[1], quantity = r[2], numOwnerItems = 0, auctionID = i } end
+    return out
+  end
+
+  open()
+  shown = { item(100) }
+  small = { item(200, { price = 440, safe = 430, current = 260 }), item(201, { price = 20, safe = 19, current = 13, volume = 4 }) }
+  local g = F.Groups()
+  eq(#g.check, 2, "deals: a cheap item sold by the hundred is one, a few coppers is not")
+  eq(g.check[1].itemID, 100, "deals: the most profit first")
+  local v = F.View(100)
+  eq(v.kind, "check", "before a check: worth checking"); eq(v.plan, nil, "before a check: no totals")
+  eq(v.each, 4085 - 2600, "before a check: the profit on one"); eq(F.Step(100), "check", "the button checks the price")
+  book[100] = list({ 2600, 40 }, { 2700, 55 }, { 5000, 10 })
+  eq(F.Press(100), true, "check: starts"); eq(count("search:"), 1, "check: one press, one search")
+  eq(F.Step(100), "busy", "check: waiting"); eq(MB.Status().owner, "flip", "the run says whose it is")
+  answer(100)
+  v = F.View(100)
+  eq(v.kind, "buy", "checked: buy"); eq(v.plan.qty, 95, "checked: how many"); eq(MB.Status().target, 95, "the run takes the plan's quantity")
+  eq(#MB.Status().book, 3, "the run keeps the whole book"); eq(count("startc:"), 0, "checking bought nothing")
+  local step, info = F.Step(100)
+  eq(step, "buy", "the button buys"); eq(info and info.qty, 95, "the plan's quantity")
+  clock = clock + 5; eq(count("startc:"), 0, "time buys nothing")
+  F.Press(100); eq(calls[#calls], "startc:100:95", "buy: one press asks for the quote"); eq(count("confirmc:"), 0, "the quote pays nothing")
+  A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2658, 252500)
+  eq(F.Step(100), "confirm", "the button confirms")
+  F.Press(100); eq(calls[#calls], "confirmc:100:95", "confirm: one press pays")
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  v = F.View(100)
+  eq(v.done and v.done.qty, 95, "bought: how many"); eq(v.done and v.done.spent, 252500, "bought: for how much")
+  local nextID
+  step, nextID = F.Step(100)
+  eq(step, "next", "bought: on to the next deal"); eq(nextID, 200, "the next deal not checked yet")
+
+  -- nothing to buy: the run ends, the verdict stays
+  open()
+  shown, small = { item(100), item(101, { current = 2700 }) }, {}
+  book[100] = list({ 3300, 40 })
+  F.Press(100); answer(100)
+  eq(F.View(100).kind, "wait", "over the max: wait"); eq(MB.Status().active, false, "nothing to buy ends the run")
+  eq(#F.Groups().wait, 1, "a checked deal moves to its group"); eq(#F.Groups().check, 1, "and leaves the deals")
+  eq(select(2, F.Step(100)), 101, "wait: the button checks the next deal")
+  local searches = count("search:")
+  F.Press(100); eq(count("search:"), searches, "a press on a checked deal searches nothing by itself")
+  clock = clock + F.FRESH + 1
+  eq(F.Step(100), "check", "an old check is made again")
+
+  -- a stale book is searched again, what was bought counts against the day
+  open()
+  shown = { item(100, { perDay = 100 }) }
+  book[100] = list({ 2600, 60 }, { 5000, 9 })
+  F.Press(100); answer(100)
+  eq(F.View(100).plan.qty, 60, "first check: 60")
+  F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 156000); F.Press(100)
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  P.Held = function() return 60 end
+  eq(F.View(100).done.qty, 60, "bought 60")
+  P.Held = function() return 0 end
+
+  -- the owner keeps Flip and the Mass buy tab apart
+  open()
+  book[300] = list({ 90, 5 })
+  MB.Start({ itemID = 300, qty = 5, max = 100 }); answer(300)
+  local ok, why = F.Press(100)
+  eq(ok, false, "an active Mass buy run is not replaced"); eq(type(why), "string", "it says so"); eq(MB.Status().itemID, 300, "the run goes on")
+  eq(MB.Revise(3, 95), true, "revise: before a purchase"); eq(MB.Status().target, 3, "revise: the quantity"); eq(MB.Status().max, 95, "revise: the max")
+  MB.Press(); eq(MB.Revise(1, 95), false, "revise: not with a purchase out")
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  eq(F.Press(100), false, "AH closed: no check")
+
+  -- the Sniper module off: no deals
+  open(); shown = { item(100) }
+  A.Modules.Set("sniper", false); eq(#F.Groups().check, 0, "Sniper off: no deals"); A.Modules.Set("sniper", true)
+
+  -- ## SniperPicks.Small: under the profit per unit, same walk ------------------------------------------------
+  P.Shown, P.Small, P.Held, P.Trust = real.shown, real.small, real.held, real.trust
+  fresh(); P.ResetCache()
+  local HK, HC, HA, HS = A.History.Keys, A.Market.CurrentPrice, A.History.AuctionAge, A.History.Stamp
+  A.History.Keys = function() local k; return function() k = next({ ["5"] = 1, ["6"] = 1 }, k); return k end end
+  A.History.AuctionAge = function() return 0 end
+  A.Market.CurrentPrice = function(k) return k == "5" and 100 or 200000 end
+  DM.Quality = function(k)
+    local u = k == "5" and 200 or 400000
+    return { ok = true, price = u, safe = u, sigma = 0, days = 14, volume = 100, gap = 0 }
+  end
+  local big = P.Compute()
+  local lil = P.Small()
+  eq(#big, 1, "Compute: over 1g each"); eq(big[1] and big[1].itemID, 6, "Compute: the dear one")
+  eq(#lil, 1, "Small: under it, with a profit"); eq(lil[1] and lil[1].itemID, 5, "Small: the cheap one")
+  eq(P.Blind(), nil, "Blind: both days scanned")
+  local Q = DM.Quality
+  DM.Quality = function(k) local q = Q(k); q.gap = 2; return q end
+  P.ResetCache(); eq(#P.Compute(), 0, "a gap before today: no deal"); eq(P.Blind(), "gap", "Blind: the day before was not scanned")
+  A.History.AuctionAge = function() return 1 end
+  P.ResetCache(); eq(#P.Compute(), 0, "no price today: no deal"); eq(P.Blind(), "stale", "Blind: no scan today")
+  A.History.Keys, A.Market.CurrentPrice, A.History.AuctionAge, A.History.Stamp = HK, HC, HA, HS
+  P.ResetCache()
+
+  DM.Quality, DM.SalesPerDay = real.q, real.d
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED"); MB.Clear(); F.Clear()
+  for _, k in ipairs(names) do rawset(_G, k, saved[k]) end
+end

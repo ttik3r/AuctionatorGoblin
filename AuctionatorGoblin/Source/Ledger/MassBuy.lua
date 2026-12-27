@@ -6,7 +6,7 @@
 --
 -- API
 --   Validate(form)   form { itemID, link, qty, min, max } -> the order, or nil, why. qty 1..MAX_QTY; max copper >= 1; min nil
---                    or 0 (none), else at most max
+--                    or 0 (none), else at most max. owner (optional): who runs it when not the Mass buy tab (Ledger/Flip.lua)
 --   Start(form)      the Start button: a new run of the order, then its first search (one press, one search). ok, why
 --   Press()          Buy next (button, key, wheel): one step. Search (no listings, stale or used up), Sniper.Buy of the next
 --                    purchase, or Sniper.Confirm of the armed one. ok, why[, info]: why "ask" with info = Sniper.AskInfo
@@ -21,10 +21,14 @@
 --   Resume()         ends the hold and searches again at once (the click is the press the search needs), unless a purchase of
 --                    the run is out or a search is already waiting: the listings read before the hold are never bought from.
 --                    Nothing is bought: the purchase steps stay one press each
+--   Revise(qty, max) the order of a live run changes to qty more units at up to max each, with the listings already read.
+--                    false with a purchase out or no live run
 --   Stop()           ends the run (also one that found no more listings); an unsent purchase of it is cancelled
 --   Status()         { active, itemID, link, target, bought, spent, min, max, commodity, step ("search" | "buy" |
 --                    "confirm" | "waiting" | "sent" | "held" (late purchases cover what is left) | nil), next, quote,
---                    inRange, cheapest, listings, ended ("target" | "none" | "stopped"), paused, note, bad } or { active = false }
+--                    inRange, cheapest, listings, ended ("target" | "none" | "stopped"), paused, note, bad, owner, book, full }
+--                    or { active = false }. book: the last search's listings of every other seller at any price, cheapest
+--                    first; full = false when the AH has more than it showed
 --                    next and quote carry `days` when the step's quantity is over about 3 days of the item's sales
 --                    (Sniper.BuyWarning): a warning only, the quantity is never changed and nothing is blocked
 --   EndText(st)      how the run ended, in words
@@ -45,7 +49,7 @@ MB.LATE_KEEP = 120     -- seconds after it was sent that a purchase with no answ
 MB.ERROR_KEEP = 10     -- seconds a bid the AH answered with an error still counts when its BID_PLACED comes after all
 
 -- run: { itemID, link, target, min, max, bought, spent, commodity, key, listings = { { unit, qty, auctionID, buyout, link } }
---        cheapest first, searchedAt, awaiting (now() of the unanswered search), throttled, inflight, ended, note, bad }
+--        cheapest first, book, full (Status), owner, searchedAt, awaiting (now() of the unanswered search), throttled, inflight, ended, note, bad }
 -- inflight: the purchase this run started { run, kind, itemID, auctionID, qty, t, prevSent, prevReject, armedAt, sent,
 --           sentAt, unitPrice, totalPrice }
 local run
@@ -119,7 +123,7 @@ function MB.Validate(form)
   if min == nil or min == 0 then min = 0
   elseif not isMoney(min) then return nil, L["Min must be a price, or empty for none."]
   elseif min > form.max then return nil, L["Min is above Max."] end
-  return { itemID = form.itemID, link = form.link, target = qty, min = min, max = form.max }
+  return { itemID = form.itemID, link = form.link, target = qty, min = min, max = form.max, owner = form.owner }
 end
 
 function MB.Next(r)
@@ -261,6 +265,28 @@ function MB.Stop()
   return true
 end
 
+-- The listings of the book the order buys from (Min is for single auctions: the server sells commodities cheapest first).
+-- Copies: a purchase takes its units off them.
+local function inRange(r)
+  local out = {}
+  for _, l in ipairs(r.book) do
+    if r.commodity and l.unit <= r.max or l.buyout and l.buyout >= r.min * l.qty and l.buyout <= r.max * l.qty then
+      out[#out + 1] = { unit = l.unit, qty = l.qty, auctionID = l.auctionID, buyout = l.buyout, link = l.link }
+    end
+  end
+  return out
+end
+
+function MB.Revise(qty, max)
+  local r = run
+  if not r or r.ended or r.inflight or not r.listings then return false end
+  if not (type(qty) == "number" and qty >= 1 and qty <= MB.MAX_QTY and isMoney(max)) then return false end
+  r.target, r.max = r.bought + qty, max
+  r.listings = inRange(r)
+  fire("revised")
+  return true
+end
+
 function MB.Pause()
   if not run or run.ended then return false end
   if not run.paused then
@@ -372,32 +398,36 @@ function MB.Status()
   return { active = not r.ended, itemID = r.itemID, link = r.link, target = r.target, bought = r.bought, spent = r.spent,
     min = r.min, max = r.max, commodity = r.commodity, step = step, next = n, quote = quote, inRange = inRange,
     cheapest = r.listings and r.listings[1] and r.listings[1].unit, listings = r.listings, ended = r.ended,
-    paused = r.paused or false, note = r.note, bad = r.bad }
+    paused = r.paused or false, note = r.note, bad = r.bad, owner = r.owner, book = r.book, full = r.full }
 end
 
--- The awaited search's listings in range from other sellers, cheapest first. An item listing is in range by its exact
--- price (buyout against min and max times its stack), as the Sniper's re-check compares it.
+-- The awaited search's listings from other sellers, cheapest first, and false when the AH holds more than were read. An
+-- item listing is in range by its exact price (buyout against min and max times its stack), as the Sniper's re-check
+-- compares it.
 local function read(r, commodity, itemKey)
   local out = {}
+  local ok, n, okf, full
   if commodity then
-    local ok, n = AS.Call("GetNumCommoditySearchResults", r.itemID)
+    ok, n = AS.Call("GetNumCommoditySearchResults", r.itemID)
+    okf, full = AS.Call("HasFullCommoditySearchResults", r.itemID)
     for i = 1, math.min(ok and tonumber(n) or 0, MB.MAX_ROWS) do
       local okr, row = AS.Call("GetCommoditySearchResultInfo", r.itemID, i)
       local unit = okr and type(row) == "table" and tonumber(row.unitPrice)
       local qty = unit and (tonumber(row.quantity) or 0) - (tonumber(row.numOwnerItems) or 0)
-      if unit and unit >= 1 and unit <= r.max and qty > 0 then -- Min is for single auctions: the server sells cheapest first
+      if unit and unit >= 1 and qty > 0 then
         out[#out + 1] = { unit = unit, qty = qty, auctionID = row.auctionID }
       end
     end
   else
-    local ok, n = AS.Call("GetNumItemSearchResults", itemKey)
+    ok, n = AS.Call("GetNumItemSearchResults", itemKey)
+    okf, full = AS.Call("HasFullItemSearchResults", itemKey)
     for i = 1, math.min(ok and tonumber(n) or 0, MB.MAX_ROWS) do
       local okr, row = AS.Call("GetItemSearchResultInfo", itemKey, i)
       if okr and type(row) == "table" then
         local own = row.containsOwnerItem == true or (type(row.owners) == "table" and row.owners[1] == "player")
         local buyout, qty = tonumber(row.buyoutAmount), math.max(1, tonumber(row.quantity) or 1)
         local unit = buyout and math.floor(buyout / qty)
-        if not own and row.auctionID and isMoney(buyout) and buyout >= r.min * qty and buyout <= r.max * qty then
+        if not own and row.auctionID and isMoney(buyout) and unit >= 1 then
           out[#out + 1] = { unit = unit, qty = qty, auctionID = row.auctionID, buyout = buyout, link = row.itemLink }
         end
       end
@@ -407,14 +437,15 @@ local function read(r, commodity, itemKey)
     if a.unit ~= b.unit then return a.unit < b.unit end
     return (a.auctionID or 0) < (b.auctionID or 0)
   end)
-  return out
+  return out, not (okf and full == false) and (ok and tonumber(n) or 0) <= MB.MAX_ROWS
 end
 
 local function answered(itemID, commodity, itemKey)
   local r = run
   if not (r and r.awaiting and r.itemID == itemID) then return end
   r.awaiting, r.commodity, r.searchedAt = nil, commodity, now()
-  r.listings = read(r, commodity, type(itemKey) == "table" and itemKey or r.key)
+  r.book, r.full = read(r, commodity, type(itemKey) == "table" and itemKey or r.key)
+  r.listings = inRange(r)
   if free(r) > 0 and not MB.Next(r) then r.ended, r.note, r.bad, r.paused = "none", nil, nil, nil -- no hold on an ended run
   else r.note, r.bad = nil, nil end
   fire("results")

@@ -7,7 +7,7 @@ Everything the CurseForge project needs, in one folder. The project is
 |---|---|
 | [description.html](description.html) | The project description: paste it whole into the editor's Source code view. It describes the addon, never a version: what changed lives in CHANGELOG.md and each file's changelog |
 | `logo-400.png` | The project avatar: the goblin in a gold ring, transparent outside it, 400x400, from `bun tools/readme/brand.ts` |
-| `gallery/*.jpg` | The Media gallery, 1920x1080, in upload order: `tools/readme/gallery.sh` from the playground's demo data, except `05-ah-panel.jpg`, an in-game screenshot (`tools/readme/gallery/ah-panel-ingame.png`). Titles and descriptions are in `tools/readme/gallery/shots.json` |
+| `gallery/*.jpg` | The Media gallery, 1920x1080, built by `tools/readme/gallery.sh` from the playground's demo data, except `05-ah-panel.jpg`, an in-game screenshot (`tools/readme/gallery/ah-panel-ingame.png`). Titles and descriptions are in `tools/readme/gallery/shots.json` |
 
 The description's pictures are the gallery JPGs, loaded from `next` on GitHub
 (`https://raw.githubusercontent.com/ttik3r/AuctionatorGoblin/next/docs/curseforge/gallery/...`), each `img`
@@ -18,9 +18,18 @@ lists, tables, links, `code`, `blockquote`, `hr` and `img`. Moderation rules:
 
 ## Gallery
 
-Upload the JPGs on the Media tab in file-name order, each with its `title` and `line` from
-`tools/readme/gallery/shots.json`; star each one (Feature Media). Four are slides with a headline (the two
-modes, the four skins, Plan and Crafts, the languages); the rest show one page each. The game art in them is Blizzard's,
+Upload the JPGs on the Media tab in the order of `tools/readme/gallery/shots.json`, each with its `title` and `line`
+from there; star each one (Feature Media). The description loads pictures by file name: a new picture gets the
+next free number, and an existing one keeps its name. The kinds of picture (`kind` in `shots.json`):
+
+- `points`: one page with numbered badges and a legend that says what each one shows. Badge positions are pixels in the
+  capture (`tools/readme/.cache/gallery/<shot>.png`), set by hand.
+- `steps` and `cards`: how a player uses it, step by step, from parts of captures (`crop`: x, y, width, height). A story
+  follows one item where it can.
+- `modes`, `looks`, `tips`, `cutout`: a headline over whole captures.
+
+The page under a badge or crop can move when the UI changes, so look at every picture after a rebuild: a badge covers no
+text or value, and its label is true for what is next to it. The game art in them is Blizzard's,
 credited on each picture. Rebuild them with `tools/readme/gallery.sh` after a visible UI change: it captures in headless
 Chromium with sRGB forced, so the colours are the same on every monitor. Before the first run, `bun tools/readme/brand.ts`
 caches the brand fonts (without them the script stops) and `scripts/link-addons.sh` links Auctionator for the shopping

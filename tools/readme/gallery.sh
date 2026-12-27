@@ -29,7 +29,8 @@ done
 mkdir -p "$CAP" "$OUT"
 WANT=" $* "
 [[ "$WANT" == *" modes "* ]] && WANT="$WANT ledger goblinomics "   # slides reuse the window captures
-[[ "$WANT" == *" gold "* ]] && WANT="$WANT goblinomics crafts "
+[[ "$WANT" == *" gold "* ]] && WANT="$WANT goblinomics "
+[[ "$WANT" == *" flip-steps "* ]] && WANT="$WANT sniper "
 want() { [ "$WANT" = "  " ] || [[ "$WANT" == *" $1 "* ]]; }
 
 # The server sees only what the playground and compose.html load, never the rest of the checkout (.agb_local, saves).
@@ -112,7 +113,7 @@ at()    { local xy; xy=$(lua "return GAL_pt($1)"); [ -n "$xy" ] || { echo "no fr
 tap()   { local xy; xy=$(lua "return GAL_text('$1', ${2:-1})"); [ "$xy" != none ] || { echo "no '$1' on screen" >&2; exit 1; }; click $xy ${3:-}; }
 typein() {   # type into an edit box, replacing what it held
   at "$1"
-  for _ in 1 2 3 4 5 6 7 8; do $P eval "pg.key('Backspace')" >/dev/null; done
+  for _ in $(seq 16); do $P eval "pg.key('Backspace')" >/dev/null; done
   local i; for ((i = 0; i < ${#2}; i++)); do $P eval "pg.char('${2:i:1}')" >/dev/null; done
   $P eval "pg.key('Enter')" >/dev/null; sleep .8
 }
@@ -160,13 +161,12 @@ capture() {
   click $LOGO                                                            # Goblinomics
   if want goblinomics; then at "$V.tradeTabs.plan"; tap "Craft and sell"; win goblinomics; fi   # a row and why it is there
   if want activity; then at "$V.tradeTabs.activity"; win activity; fi
-  if want crafts; then at "$V.tradeTabs.crafts"; win crafts; fi
   if want results; then at "$V.tradeTabs.stats"; tap Results; win results; fi
   if want sniper; then   # the demo dips sit at 72-84% of usual, so the buy price goes to 90% (Settings > Goblinomics > Sniper)
     lua "AGB.UI.Settings().sniperDefaultPct = 0.9; AGB.Data.Changed(); return 1" >/dev/null
     at "$V.tradeTabs.snipe"
     typein "$V.pages.goldmaking.minProfitBox" 1s; typein "$V.pages.goldmaking.maxPriceBox" 50g
-    raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "crop=1928:985:310:185,format=rgb24" -map_metadata -1 "$CAP/sniper.png"   # down to the deals you bought, not the empty scan list
+    raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "crop=1928:950:310:185,format=rgb24" -map_metadata -1 "$CAP/sniper.png"   # down to the deals you bought, not the empty scan list
   fi
   if want disenchant; then at "$V.tradeTabs.bags"; lua "AGB.UI.OpenDisenchant(); return 1" >/dev/null; sleep 1.5
     de="AGBDEButton:GetParent():GetParent()"
@@ -178,6 +178,15 @@ capture() {
       "[0]split[a][b];[a]crop=iw:$cut0:0:0[t];[b]crop=iw:ih-$cut1:0:$cut1[u];[t][u]vstack,format=rgb24" -map_metadata -1 "$CAP/de.png"
     mv "$CAP/de.png" "$CAP/disenchant.png"
     lua "AGB.UI.CloseDisenchant(); return 1" >/dev/null; fi
+  # The step pictures follow one item: Solid Dynamite from Plan to sold, Golden Sansam from a deal to its flip profit.
+  if want craft-steps; then
+    at "$V.tradeTabs.plan"; tap "Solid Dynamite"; win steps-plan
+    at "$V.tradeTabs.crafts"; tap "Solid Dynamite"; lua "AGB.UI.GetWindow():SetSize(700, 600) return 1"; sleep 1
+    raw; cp "$CAP/raw.png" "$CAP/steps-craft.png"; lua "AGB.UI.GetWindow():SetSize(960, 600) return 1"; sleep 1   # narrower, so its text stays readable in a strip
+    at "$V.tradeTabs.activity"; typein "$V.pages.activity.searchBox" "Solid Dynamite"; win steps-sold
+  fi
+  if want flip-steps; then at "$V.tradeTabs.activity"; typein "$V.pages.activity.searchBox" "Golden Sansam"; win steps-flip; fi
+  if want bags-steps; then at "$V.tradeTabs.bags"; tap "Sell action"; win steps-bags; fi
   if want tooltips; then
     $P eval "pg.slash('/agb kept Black Lotus')" >/dev/null; sleep 1
     lua "AGB.UI.GetWindow():Hide(); return 1" >/dev/null; sleep .8   # the tooltips sit on the bare stage

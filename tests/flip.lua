@@ -330,6 +330,15 @@ return function(A, eq, fresh, NOW)
   eq(F.View(100, clock + F.FRESH + 1, hit).plan, nil, "hit: an old scan plans nothing")
   quality[100].flooded = true
   eq(F.View(100, clock, hit).why, "falling", "hit: far more listed than usual is no Buy now, as on the Flip tab"); quality[100].flooded = nil
+  -- a price level that holds your own units too is still the others' wall
+  open(); item(100, { perDay = 60, volume = 60 }); A.Sniper.SetValueProvider(function() return 4400 end); A.Sniper.Add(100, { pct = 0.7 })
+  book[100] = list({ 2600, 10 }, { 4000, 200 }); book[100][2].numOwnerItems, book[100][2].containsOwnerItem = 5, true
+  A.Sniper.Start({ 100 }); A.Sniper.Step(); answer(100)
+  local found = A.Sniper.Hits(); A.Sniper.SetValueProvider(nil)
+  eq(#found, 1, "own units among others': the cheap listing is the hit")
+  p = F.View(100, clock, found[1]).plan
+  eq(p.list, 3999, "own units among others': list under the level"); eq(p.wall and p.wall.qty, 195, "own units among others': theirs alone are the wall")
+  open(); item(100)
   hit.book = nil; eq(F.View(100, clock, hit).kind, "check", "a deal with no search yet: worth checking")
   -- the pane's button stays with its item
   shown = { item(100), item(101) }; book[100] = list({ 3300, 40 })
@@ -344,12 +353,111 @@ return function(A, eq, fresh, NOW)
   open(); item(100)
   A.Sniper.Add(100, { mode = "max", max = 2000 }); eq(F.View(100).max, 2000, "My list: a price of your own is the max")
   A.Sniper.Remove(100); A.Sniper.Add(100, { pct = 0.5 }); eq(F.View(100).max, 2200, "My list: your own share of the usual price")
+  -- Buy at lowered after a check: the run buys nothing more at the old max
+  local Sn = A.Sniper
+  for _, at in ipairs({ "buy", "confirm" }) do
+    open(); shown = { item(100) }; Sn.Add(100, { mode = "max", max = 3000 })
+    book[100] = list({ 2600, 40 }, { 2700, 55 }, { 5000, 10 })
+    F.Press(100, true); answer(100); eq(F.View(100).plan.qty, 95, at .. ": the plan under the old max")
+    if at == "confirm" then F.Press(100, true); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2658, 252500) end
+    eq(F.Step(100, true), at, at .. ": the button before the change")
+    Sn.Set(100, { max = 2000 })
+    eq(F.Step(100, true), "check", at .. ": a lower Buy at: check again"); eq(F.View(100).plan, nil, at .. ": the old plan is gone")
+    local starts = count("startc:")
+    clock = clock + 2; eq(F.Press(100, true), true, at .. ": the press searches"); answer(100)
+    eq(count("startc:"), starts, at .. ": and starts no purchase"); eq(count("confirmc:"), 0, at .. ": and pays nothing")
+    eq(Sn.Pending(), nil, at .. ": no quote is left to confirm")
+    eq(F.View(100).max, 2000, at .. ": the new max"); eq(F.View(100).plan.qty, 0, at .. ": nothing under it")
+    eq(F.Step(100, true), "check", at .. ": nothing to buy")
+  end
+  -- a purchase already sent is counted, whatever Buy at says since
+  open(); shown = { item(100) }; Sn.Add(100, { mode = "max", max = 3000 }); book[100] = list({ 2600, 40 })
+  F.Press(100, true); answer(100); F.Press(100, true); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 104000); F.Press(100, true)
+  Sn.Set(100, { max = 2000 }); eq(F.Step(100, true), "sent", "sent: the button waits for the answer")
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  eq((F.View(100).done or {}).qty, 40, "sent: the deal says bought"); eq(F.View(100).held, 40, "sent: counted once")
+  -- over Buy at, but a resale would pay: says so, and the Flip tab's list follows My list
+  open(); shown = { item(100) }; eq(#F.Groups().check, 1, "Buy at: worth checking without one")
+  Sn.Add(100, { mode = "max", max = 1000 })
+  eq(#F.Groups().check, 0, "Buy at: the list follows it at once"); eq(F.View(100).why, "limit", "Buy at: far over it, not too dear to resell")
+  F.Press(100, true); book[100] = list({ 2600, 40 }); answer(100); eq(F.View(100).why, "limit", "Buy at: the same after a check")
+  Sn.Remove(100); eq(#F.Groups().check, 1, "Buy at: removed, back at once")
   -- a gear version with a price of its own: that listing alone, at the version's price
   local q100 = DM.Quality
   DM.Quality = function(key) return key == "gr:100:7" and { ok = true, price = 20000, safe = 19000, sales = 0.2, volume = 5 } or q100(key) end
   local ver = { itemID = 100, dbKey = "gr:100:7", vk = "gr:100:7", unitPrice = 9000, buyout = 9000, qty = 1, seenAt = clock }
   v = F.View(100, clock, ver); eq(v.usual, 20000, "version: its own usual price")
+  -- one of two bought: the other is a second one of an item that sells one in five days
+  open(); item(100, { perDay = 0.2 })
+  C_AuctionHouse.PlaceBid = function(id) calls[#calls + 1] = "bid:" .. id end
+  C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
+  C_AuctionHouse.HasFullItemSearchResults = function() return true end
+  C_AuctionHouse.GetItemSearchResultInfo = function(_, i) return { auctionID = 70 + i, buyoutAmount = 8900 + i * 100, quantity = 1, itemLink = "item:100" } end
+  eq(F.View(100, clock, ver).cap, 1, "version: room for one")
+  ver.auctionID, ver.threshold, ver.value, ver.link = 71, 14000, 20000, "item:100"
+  eq(Sn.Buy(ver), true, "version: its button starts"); A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 100 })
+  eq(Sn.Confirm(), true, "version: and bids")
+  A.Events.Dispatch("ITEM_PURCHASED", 100); A.Events.Dispatch("BID_PLACED", 71)
+  v = F.View(100, clock, { itemID = 100, dbKey = "gr:100:7", vk = "gr:100:7", unitPrice = 9100, buyout = 9100, qty = 1, seenAt = clock })
+  eq(v.held, 1, "version: both answers count it once"); eq(v.cap, 0, "version: no room for a second"); eq(v.kind, "skip", "version: no Buy now"); eq(v.why, "held", "version: says why")
   DM.Quality = q100
+
+  do
+    -- bought with a Sniper row's own button (AGB-737): held at once, as it waits in the mail, and no plan made before it
+    -- buys on
+    local Sn = A.Sniper
+    open(); shown = { item(100, { perDay = 20 }) }; book[100] = list({ 2600, 20 })
+    F.Press(100); answer(100); eq(F.View(100).plan.qty, 20, "row's Buy: a day of sales to buy")
+    eq(Sn.Buy({ itemID = 100, commodity = true, unitPrice = 2600, qty = 20, units = 20, threshold = 3080, value = 4400, link = "item:100" }, 20), true, "row's Buy: starts")
+    A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 52000); Sn.Confirm()
+    eq(F.View(100).held, 0, "row's Buy: sent is not bought yet")
+    A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(F.View(100).held, 20, "row's Buy: counted once"); eq(F.Step(100), "check", "row's Buy: the plan from before it is over")
+    clock = clock + 2; F.Press(100); answer(100)
+    eq(F.View(100).plan.qty, 0, "row's Buy: no second day"); eq(F.View(100).plan.why, "held", "row's Buy: says why")
+    P.Held = function() return 20 end; clock = clock + 60; eq(F.View(100).held, 20, "row's Buy: the mail opened, still counted once")
+    P.Held = function() return 0 end
+    -- a gear version with a price of its own: one listing of an item that sells one in five days
+    open(); item(100, { perDay = 0.2 })
+    C_AuctionHouse.PlaceBid = function(id) calls[#calls + 1] = "bid:" .. id end
+    C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
+    C_AuctionHouse.HasFullItemSearchResults = function() return true end
+    C_AuctionHouse.GetItemSearchResultInfo = function(_, i) return { auctionID = 70 + i, buyoutAmount = 8900 + i * 100, quantity = 1, itemLink = "item:100" } end
+    local ver = { itemID = 100, dbKey = "gr:100:7", vk = "gr:100:7", unitPrice = 9000, buyout = 9000, qty = 1, seenAt = clock,
+      auctionID = 71, threshold = 14000, value = 20000, link = "item:100" }
+    local function bid()
+      eq(Sn.Buy(ver), true, "version: its Buy starts"); A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 100 })
+      eq(Sn.Confirm(), true, "version: and bids")
+    end
+    eq(F.View(100).cap, 1, "version: room for one"); bid()
+    A.Events.Dispatch("ITEM_PURCHASED", 100); A.Events.Dispatch("BID_PLACED", 71)
+    eq(F.View(100).held, 1, "version: both answers count it once"); eq(F.View(100).cap, 0, "version: no room for a second")
+    P.Held = function() return 1 end; clock = clock + 60; eq(F.View(100).held, 1, "version: the mail opened, still counted once")
+    P.Held = function() return 0 end
+    -- a refused bid is not held
+    open(); item(100, { perDay = 0.2 }); bid()
+    A.Events.Dispatch("AUCTION_HOUSE_SHOW_ERROR", 1); A.Events.Dispatch("BID_PLACED", 99); eq(F.View(100).held, 0, "refused: nothing held")
+
+    -- the default buy share lowered after a check: the run buys nothing more at the old max
+    for _, at in ipairs({ "buy", "confirm" }) do
+      open(); shown = { item(100) }; book[100] = list({ 2600, 40 })
+      F.Press(100); answer(100)
+      if at == "confirm" then F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 104000) end
+      eq(F.Step(100), at, at .. ": the button before the change")
+      AGB_DB.settings.sniperDefaultPct = 0.5
+      local starts = count("startc:")
+      eq(F.Step(100), "check", at .. ": a lower share: check again")
+      clock = clock + 2; F.Press(100); answer(100)
+      eq(count("startc:"), starts, at .. ": a press starts no purchase"); eq(count("confirmc:"), 0, at .. ": and pays nothing")
+      eq(F.View(100).max, 2200, at .. ": the new max"); eq(F.View(100).plan.qty, 0, at .. ": nothing under it")
+    end
+    -- a purchase already sent is counted, whatever the share says since
+    open(); shown = { item(100) }; book[100] = list({ 2600, 40 })
+    F.Press(100); answer(100); F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 104000); F.Press(100)
+    AGB_DB.settings.sniperDefaultPct = 0.5; eq(F.Step(100), "sent", "sent: the button waits for the answer")
+    A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+    eq((F.View(100).done or {}).qty, 40, "sent: the deal says bought"); eq(F.View(100).held, 40, "sent: counted once")
+  end
 
   -- the Sniper module off: no deals
   open(); shown = { item(100) }

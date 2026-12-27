@@ -3974,4 +3974,5 @@ AGB.AddLocale({ "esES", "esMX" }, function(L)
   L["The AH did not answer."] = "La CS no respondió."
   L["Not searched yet: press Scan."] = "Aún sin buscar: pulsa Escanear."
   L["see the buy plan"] = "ver el plan de compra"
+  L["over Buy at"] = "sobre Comprar a"
 end)

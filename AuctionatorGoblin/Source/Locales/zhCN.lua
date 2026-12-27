@@ -3974,4 +3974,5 @@ AGB.AddLocale({ "zhCN" }, function(L)
   L["The AH did not answer."] = "拍卖行没有回应。"
   L["Not searched yet: press Scan."] = "尚未搜索：请按扫描。"
   L["see the buy plan"] = "查看购买计划"
+  L["over Buy at"] = "超过购买价"
 end)

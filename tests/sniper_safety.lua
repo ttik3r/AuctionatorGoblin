@@ -101,11 +101,13 @@ return function(A, eq, fresh, NOW)
   -- the listings a hit's search showed, for its plan (AGB-712): other sellers' units, cheapest first
   reset()
   rows[100] = { { unitPrice = 900, quantity = 7, auctionID = 13 }, { unitPrice = 600, quantity = 10, numOwnerItems = 4, auctionID = 11 },
-    { unitPrice = 650, quantity = 5, numOwnerItems = 5, auctionID = 12 } }
+    { unitPrice = 650, quantity = 5, numOwnerItems = 5, containsOwnerItem = true, auctionID = 12 },
+    { unitPrice = 800, quantity = 200, numOwnerItems = 5, containsOwnerItem = true, auctionID = 14 } }
   do
     local b = scan(100, true).book
-    eq(#b, 2, "book: a listing all your own is left out"); eq(b[1].unit .. ":" .. b[1].qty, "600:6", "book: cheapest first, less your own")
-    eq(b[2].unit, 900, "book: also those over the Buy at price"); eq(b.full, true, "book: all of them")
+    eq(#b, 3, "book: a listing all your own is left out"); eq(b[1].unit .. ":" .. b[1].qty, "600:6", "book: cheapest first, less your own")
+    eq(b[2].unit .. ":" .. b[2].qty, "800:195", "book: the others' units of a level you list at too")
+    eq(b[3].unit, 900, "book: also those over the Buy at price"); eq(b.full, true, "book: all of them")
   end
   local function commodityHit() rows[100] = { { unitPrice = 600, quantity = 100, auctionID = 11 } }; return scan(100, true) end
 

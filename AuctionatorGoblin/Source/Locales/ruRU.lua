@@ -3974,4 +3974,5 @@ AGB.AddLocale({ "ruRU" }, function(L)
   L["The AH did not answer."] = "Аукцион не ответил."
   L["Not searched yet: press Scan."] = "Ещё не проверено: нажмите «Скан»."
   L["see the buy plan"] = "открыть план покупки"
+  L["over Buy at"] = "выше вашей цены"
 end)

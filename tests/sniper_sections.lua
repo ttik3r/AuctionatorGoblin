@@ -33,6 +33,7 @@ return function(A, eq, fresh, NOW)
   for id = 1, 9 do SN.Add(id, { pct = id == 6 and 0.99 or 0.7 }) end
   rows[1] = { listing(600, 5, 11), listing(800, 5, 12) }
   rows[2] = { listing(900, 5, 21), listing(800, 7, 22, 2), listing(750, 3, 23, 3) }
+  rows[2][2].containsOwnerItem = true -- as the client marks a level that holds units of yours
   rows[3] = { listing(2000, 5, 31) }
   rows[4] = { listing(750, 5, 41, 5) }
   rows[6] = { listing(995, 5, 61) }

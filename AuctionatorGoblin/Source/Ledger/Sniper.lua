@@ -56,10 +56,11 @@
 --                                        wheel up = BuyPress, but its confirm needs WHEEL_PAUSE s with no wheel
 --                                        tick (WheelProgress() = 0..1 of that pause); wheel down buys nothing
 --   SetAgeProvider(fn|nil)               fn(itemID) -> days since Auctionator saw the price; default History.AuctionAge
---   OnUpdate(fn)                         fn(kind, status); returns a function that removes it. kind: "start" (a
+--   OnUpdate(fn)                         fn(kind, status[, purchase]); returns a function that removes it. kind: "start" (a
 --                                        scan began, hits reset), "progress" (a scan step), "throttle", "hits",
 --                                        "stopped", "open", "closed", "purchase", "bought", "rejected",
---                                        "sentTimeout", "lateFailed"
+--                                        "sentTimeout", "lateFailed". purchase ({ itemID, qty, hit }) with
+--                                        "bought", when it is one of ours
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, ah (the resale AH: the AH open when the scan
 --        started, else faction; value, cut, trust and sell chance are all read at it), cut (that AH's cut fraction),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
@@ -91,7 +92,9 @@ local scan                    -- running scan or nil
 local pending                 -- purchase waiting for a quote / re-check or for its confirm
 local ageProvider
 local lastReject              -- why the last item purchase was dropped: { itemID, reason }
-local sentBid                 -- item purchase sent (PlaceBid) and not yet bought: { itemID, snipe, t }
+local sentBid                 -- item purchase sent (PlaceBid) and not yet bought: { itemID, auctionID, qty, hit, snipe, t }
+local bids = {}               -- [auctionID] = every such purchase with no answer yet
+local listStamp = 0
 local lateSent                -- sent commodity purchase no longer pending (timed out, AH closed, module off)
 local lastSentAt              -- now() of the last bid or commodity purchase sent, kept through its answer
 local lastSent                -- the last purchase sent (LastSent), set before the "purchase" it fires
@@ -175,8 +178,8 @@ local function copyStatus()
   return out
 end
 
-local function fire(kind)
-  for _, fn in ipairs(callbacks) do pcall(fn, kind, copyStatus()) end
+local function fire(kind, purchase)
+  for _, fn in ipairs(callbacks) do pcall(fn, kind, copyStatus(), purchase) end
 end
 
 function S.OnUpdate(fn)
@@ -221,6 +224,7 @@ local function copyEntry(e) return { itemID = e.itemID, mode = e.mode, pct = e.p
 
 -- Merge opts into entry e. Returns nil or a reason.
 local function apply(e, opts)
+  listStamp = listStamp + 1
   opts = type(opts) == "table" and opts or {}
   if opts.pct ~= nil then
     if type(opts.pct) ~= "number" or opts.pct <= 0 or opts.pct > 1 then return L["pct must be above 0 and at most 1"] end
@@ -277,8 +281,12 @@ function S.Remove(itemID)
   local _, i = find(itemID)
   if not i then return false, L["not on My list"] end
   table.remove(store(), i)
+  listStamp = listStamp + 1
   return true
 end
+
+-- Changes when My list does, for caches over BuyAt.
+function S.ListStamp() return listStamp end
 
 -- ## Market value and thresholds
 
@@ -630,17 +638,20 @@ local function results(itemID, commodity, itemKey)
     end
   end
   for _, r in ipairs(list) do
+    if commodity then -- a price level may hold your units among others': theirs count
+      local unit = tonumber(r.unitPrice)
+      local theirs = (tonumber(r.quantity) or 1) - (tonumber(r.numOwnerItems) or 0)
+      if unit and unit > 0 and theirs > 0 then
+        others = others or unit > aw.threshold or not r.containsOwnerItem -- at or under it, a level with yours is no hit
+        book[#book + 1] = { unit = unit, qty = theirs, buyout = unit * theirs, auctionID = r.auctionID }
+        if unit > aw.threshold then over(aw, unit, theirs, r.auctionID, nil, r.itemLink, trustCtx) end
+      end
+    end
     if not r.containsOwnerItem then
       local qty = tonumber(r.quantity) or 1
       if qty < 1 then qty = 1 end
       if commodity then
         local unit = tonumber(r.unitPrice)
-        local theirs = qty - (tonumber(r.numOwnerItems) or 0)
-        if unit and unit > 0 and theirs > 0 then
-          others = true
-          book[#book + 1] = { unit = unit, qty = theirs, buyout = unit * theirs, auctionID = r.auctionID }
-          if unit > aw.threshold then over(aw, unit, theirs, r.auctionID, nil, r.itemLink, trustCtx) end
-        end
         if unit and unit > 0 and unit <= aw.threshold and r.auctionID then
           addHit(st, makeHit(aw, unit, qty, r.auctionID, nil, true, r.itemLink, trustCtx, st.ah))
         end
@@ -1006,7 +1017,8 @@ function S.Confirm(approved)
     if bok then lastSent = { kind = "item", itemID = p.itemID, auctionID = p.auctionID, qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice } end
     fire("purchase")
     if not bok then unstash(p); return false, L["purchase API unavailable"] end
-    sentBid = { itemID = p.itemID, snipe = p.snipe, t = now() }
+    sentBid = { itemID = p.itemID, auctionID = p.auctionID, qty = p.qty, hit = p.hit, snipe = p.snipe, t = now() }
+    bids[p.auctionID] = sentBid
     lastSentAt = sentBid.t
     return true, L["bid placed"]
   end
@@ -1312,7 +1324,7 @@ A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
     pending = nil
   end
   removeHit(function(h) return h.itemID == p.itemID and h.commodity end) -- listings changed: rescan to refresh
-  fire("bought")
+  fire("bought", p)
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_FAILED", function()
@@ -1329,16 +1341,21 @@ end)
 A.Events.Register("AUCTION_HOUSE_SHOW_ERROR", function()
   local b = sentBid
   sentBid = nil
-  if b and now() - b.t <= S.SEARCH_TIMEOUT then unstash(b) end
+  if b and now() - b.t <= S.SEARCH_TIMEOUT then unstash(b); bids[b.auctionID] = nil end
 end)
 
 A.Events.Register("ITEM_PURCHASED", function(_, itemID)
   if sentBid and sentBid.itemID == itemID then sentBid = nil end
+  for id, b in pairs(bids) do
+    if b.itemID == itemID then bids[id] = nil; fire("bought", b); return end
+  end
 end)
 
 A.Events.Register("BID_PLACED", function(_, auctionID)
   removeHit(function(h) return h.auctionID == auctionID and not h.commodity end)
-  fire("bought")
+  local b = auctionID and bids[auctionID]
+  if b then bids[auctionID] = nil end
+  fire("bought", b)
 end)
 
 -- Turning the module off stops a running scan and drops a pending purchase (nothing is bought after the switch);

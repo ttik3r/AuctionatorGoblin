@@ -5660,22 +5660,25 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   for _, e in ipairs(PG.frameOrder()) do local fr = e.f
     if fr._cname == "Button" and fr._fs and fr._fs:GetText() == "Buy" and visible(fr) then rows[#rows + 1] = fr end end
   check(#rows == 3, "each hit needs a Buy button, found " .. #rows)
-  local itemBuy
-  for _, r in ipairs(rows) do if r:GetParent() and r:GetParent():GetParent() and r:GetParent():GetParent().data and not r:GetParent():GetParent().data.commodity then itemBuy = r end end
-  click(itemBuy, "Buy item"); check(calls.bid == 0 and sent[#sent] == 6731, "item buy must search it again first, not bid")
+  local function buyWhere(pred) -- the wheel brings a listing below the fold into view, as a player does
+    local box = dp.rlist.scrollBox
+    for _ = 0, 10 do
+      for _, e in ipairs(PG.frameOrder()) do local fr = e.f
+        if fr._cname == "Button" and fr._fs and fr._fs:GetText() == "Buy" and visible(fr) then
+          local row = fr:GetParent() and fr:GetParent():GetParent()
+          if row and row.data and pred(row.data) and fr:GetBottom() >= box:GetBottom() and fr:GetTop() <= box:GetTop() then return fr end
+        end
+      end
+      local x, y = box:GetCenter(); PG.wheel(x, PG.SH - y, -1); tickSeconds(0.1)
+    end
+  end
+  click(buyWhere(function(d) return d.unitPrice and not d.commodity end), "Buy item"); check(calls.bid == 0 and sent[#sent] == 6731, "item buy must search it again first, not bid")
   check(visibleButton("Checking..."), "item re-check label missing")
   PG.fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6731 }); tickSeconds(0.2); checkNoErrors("item recheck")
   click(visibleButton("Confirm 1\195\151 @ " .. A.Util.Coins(60000, true)), "Confirm item"); check(calls.bid == 1, "item confirm should place one bid")
   PG.fireEvent("BID_PLACED", 9); tickSeconds(0.2)
   check(#dp.hits == 2, "bought item should leave the results")
-  local function buyFor(id)
-    for _, e in ipairs(PG.frameOrder()) do local fr = e.f
-      if fr._cname == "Button" and fr._fs and fr._fs:GetText() == "Buy" and visible(fr) then
-        local row = fr:GetParent() and fr:GetParent():GetParent()
-        if row and row.data and row.data.itemID == id then return fr end
-      end
-    end
-  end
+  local function buyFor(id) return buyWhere(function(d) return d.itemID == id end) end
   -- commodity: Buy quotes the price, the second click confirms
   local realSalesPerDay = A.DealMath.SalesPerDay
   A.DealMath.SalesPerDay = function() return nil end

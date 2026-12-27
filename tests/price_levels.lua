@@ -18,30 +18,39 @@ return function(A, eq, fresh, NOW)
     clock, ah = NOW, "faction"
     SD.state.running, SD.state.pending, SD.state.lastAt = false, nil, {}
   end
-  -- an incremental scan of { [itemID] = units }, padded to 10 rows so the scans look whole to each other
-  local function scan(units)
+  -- an incremental scan of { [itemID] = units }, padded to 10 rows so the scans look whole to each other; prices:
+  -- { [itemID] = lowest price }, 50 for the rest
+  local function scan(units, prices)
     local data = {}
-    for id, q in pairs(units) do data[#data + 1] = { itemKey = { itemID = id }, totalQuantity = q, minPrice = 50 } end
+    for id, q in pairs(units) do
+      data[#data + 1] = { itemKey = { itemID = id }, totalQuantity = q, minPrice = prices and prices[id] or 50 }
+    end
     for i = #data + 1, 10 do data[i] = { itemKey = { itemID = 5000 + i }, totalQuantity = 1, minPrice = 1 } end
     SD.Run({ family = "incremental", data = data, n = #data })
   end
   local function tally(id) return db.scanAll[SD.House("faction")][id] end
 
   -- ## the curve
-  near(SD.PerDay(100, 24, 24, 1e6), 0.067 * 100 ^ 1.3, "hourly scans: the curve on the drops a day")
-  eq(SD.PerDay(100, 24, 2, 1e6) > SD.PerDay(100, 24, 24, 1e6), true, "the same drops seen in fewer scans mean more sales")
-  eq(SD.PerDay(0, 24, 24, 1e6), 0, "no drops: no sales")
-  eq(SD.PerDay(1e6, 24, 24, 10), 10 * SD.MAX_TURNS, "never more than MAX_TURNS times the units listed")
+  near(SD.PerDay(100, 24, 24, 1e6, 12), 0.35 * 100 ^ 1.3 * (12.4 / 25) ^ 0.8, "hourly scans: the curve on the drops a day")
+  eq(SD.PerDay(100, 24, 2, 1e6, 1) > SD.PerDay(100, 24, 24, 1e6, 12), true, "the same drops seen in fewer scans mean more sales")
+  eq(SD.PerDay(0, 24, 24, 1e6, 12), 0, "no drops: no sales")
+  eq(SD.PerDay(1e6, 24, 24, 10, 12), 10 * SD.MAX_TURNS, "never more than MAX_TURNS times the units listed")
+  eq(SD.PerDay(10, 24, 24, 50, 0) < SD.PerDay(10, 24, 24, 50, 12) / 5, true, "drops while the lowest price never rises are expiries (AGB-721)")
 
   -- ## an item nobody tracks gets a speed from its tally, the same one its ring would give
   reset()
   local sold = { 1000, 900, 850, 950, 700, 650, 600, 640 }
-  for i, q in ipairs(sold) do clock = NOW + i * 2 * HOUR; scan({ [100] = q, [777] = q }) end
+  local lows = { 50, 55, 55, 40, 60, 61, 58, 70 }
+  for i, q in ipairs(sold) do clock = NOW + i * 2 * HOUR; scan({ [100] = q, [777] = q, [779] = q }, { [100] = lows[i], [777] = lows[i] }) end
   eq(db.scanDiff[SD.House("faction")][777], nil, "the untracked item has no ring")
   local a, b = SD.Get(100, { db = db, ah = "faction" }), SD.Get(777, { db = db, ah = "faction" })
   eq(b and b.pairs, 7, "but every pair of its scans counts")
   near(b.sales, a.sales, "and it sells as fast as the tracked one", a.sales * 1e-3)
   eq(b.sales > 0, true, "that is some a day")
+  eq(b.rises, 4, "its lowest price rose four times")
+  local still = SD.Get(779, { db = db, ah = "faction" })
+  eq(still.rises, 0, "an item whose lowest price never moved")
+  eq(still.dropped == b.dropped and still.sales < b.sales / 3, true, "with the same drops: they mostly ran out (AGB-721)")
   eq(b.listed, 640, "the newest scan's units")
   eq(SD.Get(778, { db = db, ah = "faction" }), nil, "an item no scan had: no speed")
 
@@ -49,26 +58,36 @@ return function(A, eq, fresh, NOW)
   db.purchases[#db.purchases + 1] = { t = clock + 60, itemID = 777, qty = 40, price = 1 }
   local before = SD.TallySpeed(tally(777)).dropped
   clock = clock + HOUR
-  scan({ [100] = 600, [777] = 590 })
+  scan({ [100] = 600, [777] = 590 }, { [777] = 90 })
   near(SD.TallySpeed(tally(777)).dropped - before, 10, "the 40 you bought are no sale of the market")
+  eq(SD.TallySpeed(tally(777)).rises, 4, "and the price you raised is none either")
   clock = clock + HOUR
   scan({ [100] = 600 })
   eq(SD.TallySpeed(tally(777)).listed, 0, "missing from a whole scan: sold out")
+  eq(SD.TallySpeed(tally(777)).rises, 5, "which a sale does")
   local gone = tally(777)
   clock = clock + HOUR
   scan({ [100] = 600 })
   eq(tally(777), gone, "still missing: the tally stays as it was")
   local str
-  for i = 0, 200 do str = SD.AddTally(str, NOW + i * HOUR, i % 2 == 0 and 100 or 90) end
+  for i = 0, 200 do str = SD.AddTally(str, NOW + i * HOUR, i % 2 == 0 and 100 or 90, i % 2 == 0 and 123456 or 234567) end
   local s = SD.TallySpeed(str)
   eq(s.pairs, SD.RING, "a tally counts at most RING pairs")
   near(s.hours, SD.RING, "and their hours", 0.1)
   near(s.dropped / s.hours, 5, "the pace survives the fading", 0.5)
+  near(s.rises / s.pairs, 0.5, "and so do the price rises", 0.05)
   eq(#str < 60, true, "one short string an item: " .. str)
-  eq(SD.AddTally("junk", NOW, 5), SD.AddTally(nil, NOW, 5), "a damaged tally starts over")
-  str = SD.AddTally(SD.AddTally(nil, NOW, 100), NOW + 24 * HOUR, 60)
+  eq(SD.AddTally("junk", NOW, 5, 50), SD.AddTally(nil, NOW, 5, 50), "a damaged tally starts over")
+  -- a tally of 0.2.0 has no lowest price and no rises: it keeps its pairs and reads as a usual item
+  local old = SD.TallySpeed(NOW .. ",90,20,40,2000,100")
+  eq(old.pairs == 20 and old.dropped == 100 and old.listed == 90, true, "a tally of 0.2.0 still reads")
+  near(old.rises, 20 * SD.RISES, "with the usual share of rises")
+  local grown = SD.TallySpeed(SD.AddTally(NOW .. ",90,20,40,2000,100", NOW + HOUR, 80, 60))
+  eq(grown.pairs == 21 and grown.dropped == 110, true, "and goes on")
+  near(grown.rises, old.rises, "its first new scan has no price to compare with", 1e-3)
+  str = SD.AddTally(SD.AddTally(nil, NOW, 100, 50), NOW + 24 * HOUR, 60, 50)
   eq(SD.TallySpeed(str).pairs, 1, "a scan a day pairs up")
-  str = SD.AddTally(SD.AddTally(nil, NOW, 100), NOW + 30 * HOUR, 60)
+  str = SD.AddTally(SD.AddTally(nil, NOW, 100, 50), NOW + 30 * HOUR, 60, 50)
   eq(SD.TallySpeed(str).pairs, 0, "30 h apart is no pair")
   SD.Prune(db, clock + (SD.KEEP_DAYS + 1) * 86400)
   eq(next(db.scanAll), nil, "prune drops tallies with no scan in KEEP_DAYS")

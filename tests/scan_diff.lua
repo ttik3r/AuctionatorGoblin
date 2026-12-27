@@ -43,6 +43,15 @@ return function(A, eq, fresh, NOW)
   eq(SD.Pair({ t0, 10, 50 }, { t0 + 27 * HOUR, 6, 55 }), nil, "scans too far apart are no pair")
   eq(SD.Pair({ t0, 10, 50, nil, 1, 0, 0, 0, 10 }, { t0 + 13 * HOUR, 6, 55 }), nil, "past 12 h every band may have run out: no pair")
   eq(SD.Pair({ t0, 0 }, { t0 + HOUR, 6, 55 }), nil, "nothing listed before is no pair")
+  -- a sale takes the cheapest listing, so the lowest price going up is its sign (AGB-721)
+  local function rose(a, b) return (select(4, SD.Pair(a, b))) end
+  eq(rose({ t0, 10, 50 }, { t0 + HOUR, 6, 55 }), true, "the lowest price went up")
+  eq(rose({ t0, 10, 50 }, { t0 + HOUR, 14, 55 }), true, "it did with more units listed too")
+  eq(rose({ t0, 10, 50 }, { t0 + HOUR, 6, 50 }), false, "units gone, the lowest price held")
+  eq(rose({ t0, 10, 50 }, { t0 + HOUR, 6, 45 }), false, "undercut")
+  eq(rose({ t0, 10, 50 }, { t0 + HOUR, 0 }), true, "sold out")
+  eq(rose({ t0, 10, 50 }, { t0 + HOUR, 6, 55, 4 }), false, "you bought or cancelled the cheapest")
+  eq(rose({ t0, 10 }, { t0 + HOUR, 6, 55 }), false, "a scan with no price says nothing")
 
   -- ## the recorder: tracked items only, own buys and cancels kept apart
   reset()
@@ -190,7 +199,7 @@ return function(A, eq, fresh, NOW)
   SM.ClassOf = function(id) return classes[id] end
   local function ring(share, n)
     local r, q = {}, 1000
-    for i = 0, n do r[#r + 1] = { NOW - (n - i) * HOUR, q, 100 + i }; q = q * (1 - share) end
+    for i = 0, n do r[#r + 1] = { NOW - (n - i) * HOUR, q, 100 + math.floor(i / 2) }; q = q * (1 - share) end
     return r
   end
   local house = SD.House("faction")

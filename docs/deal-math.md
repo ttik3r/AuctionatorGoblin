@@ -234,7 +234,7 @@ which the one-unit-at-a-time rule does not model; they are left out of the fit. 
 buys from picks), the share of actions with a 2-day chance of 95% or more falls from 83% (19 of 23) to 36% (4 of 11) and
 the median chance from 0.99 to 0.94; 12 actions fewer are funded as the market takes fewer units.
 
-**Sales a day from scans** (`ScanDiff.PerDay`, AGB-719), against independent hourly AH data (its sales are inferred
+**Sales a day from scans** (`ScanDiff.PerDay`, AGB-719, AGB-721), against independent hourly AH data (its sales are inferred
 too, from hourly listings, so a floor) for 182 items of one house over a month, with scan times drawn from real gaps
 between scans (median 2.6 h). Typical error is the median ratio, either way; rank is the correlation of the items'
 turnover order:
@@ -243,12 +243,26 @@ turnover order:
 | --- | --- | --- | --- |
 | `MARKET_SHARE` × daily drops | 5.5× | 14% | -0.03 |
 | drops counted when the lowest price rose or held | 2.1× | 49% | 0.40 |
-| `ScanDiff.PerDay`, items held out of the fit | 1.7× | 64% | 0.78 |
+| a curve on the drops alone (0.2.0) | 1.7× | 63% | 0.77 |
+| `ScanDiff.PerDay` | 1.6× | 67% | 0.81 |
 
-The old readings were worst on busy items, at about a third of the sales over 100 a day. The curve reads 0.8 to 0.9 of
-the sales over 5 a day and too high under 1 a day (0.2 a day reads about 1), where expiries outnumber sales. The limit
-of 3 turnovers a day holds items over 10,000 a day to 1.4× (2.2× without). By the gap between scans: 1 h 2.2×, 2 h
-1.7×, 5 h 1.6×, 11 h 1.7×, 24 h 1.7×; from 6 scans only, 2.8×. On real scans of 29 busy items: 1.6×.
+Items that sell under one a day lose 10 to 200 times as many units to expiries as to sales, so the drops alone read
+them far too high. A sale takes the cheapest listing and an expiry takes any, so `PerDay` also counts how often the
+lowest price went up between scans. A second set of 180 items, 75 of them slow, checks it. Reading against the item's
+sales over the whole month (median ratio, both sets):
+
+| sales a day | drops alone | `PerDay` |
+| --- | --- | --- |
+| under 0.5 | 3.3× | 2.3× |
+| 0.5 to 1 | 2.2× | 1.6× |
+| 1 to 5 | 1.3× | 1.1× |
+| 5 to 20 | 1.0× | 1.0× |
+| 20 to 1,000 | 0.8× | 0.9× |
+| over 1,000 | 0.9× | 1.1× |
+
+On the second set the typical error goes from 2.0× to 1.8×. A curve fitted on either set alone does as well on the
+other for slow items (3.1× to 2.4× and 5.3× to 2.8× under 0.5 a day). The limit of 3 turnovers a day holds items over
+10,000 a day to 1.4× (2.2× without). By the gap between scans, 1 h to 24 h: 1.7× to 1.8×.
 
 The shrink (`PRIOR_HOURS = 3`, `TURNOVER = 0.025`, the median of these items): 3 hours is as close as 6 or 12 at 6, 10
 and 24 scans (2.0×, 1.8×, 1.7×) and reads slow items less high. An item whose units never dropped over 10 scans still

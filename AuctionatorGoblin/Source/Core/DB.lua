@@ -26,7 +26,7 @@ local function defaults()
     weeks = {},        -- [itemKey][weekStartDay] = {o, h, l, c, n, a}: candles past candleDays rolled up weekly
     weeksBW = {},      -- same for candlesBW
     scanDiff = {},     -- [house][itemID] = { {t, units, lowest price, own units, listings, units by time-left band x4}, ... } last scans, see Recorder/ScanDiff
-    scanAll = {},      -- [house][itemID] = "t,units,pairs,hours,before,dropped": every scanned item's running tally, see Recorder/ScanDiff
+    scanAll = {},      -- [house][itemID] = "t,units,pairs,hours,before,dropped,lowest price,rises": every scanned item's running tally, see Recorder/ScanDiff
     priceHours = {},   -- [house][itemID] = "hour;low,low,...": the lowest price of each hour of the last 24, see Recorder/PriceHours
     scanRows = {},     -- [house][scan family] = row counts of the last scans, to spot a cut-short scan (Recorder/ScanDiff)
     importedKeys = {}, -- [key] = true, records imported from Journalator

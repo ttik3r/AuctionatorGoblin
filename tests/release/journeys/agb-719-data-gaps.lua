@@ -50,20 +50,20 @@ return {
   boot = { pro = true },
   run = function(P)
     local A = P.A
-    P.step("open the Auction House; Auctionator scans it every two hours while Copper Ore sells down")
+    P.step("open the Auction House; Auctionator scans it every two hours while Copper Ore sells down and its lowest price climbs")
     P.ah(true)
     if not P.expect(not A.ScanDiff.Tracked(P.db(), time())[ORE], "Copper Ore is no item the player trades, watches, crafts or holds") then return end
-    local function scan(units)
+    local function scan(units, low)
       P.game("Auctionator finishes a scan with " .. units .. " Copper Ore listed", function()
         local row = { replicateInfo = {} }
-        row.replicateInfo[3], row.replicateInfo[10], row.replicateInfo[17] = units, units * 40, ORE
+        row.replicateInfo[3], row.replicateInfo[10], row.replicateInfo[17] = units, units * low, ORE
         Auctionator.EventBus:Fire(nil, Auctionator.FullScan.Events.ScanComplete, { row })
       end)
       P.wait(1)
     end
     for i = 0, 5 do
       if i > 0 then P.wait(7200) end
-      scan(1000 - 100 * i)
+      scan(1000 - 100 * i, 35 + i)
     end
 
     P.step("Settings > Tooltips > Tooltip Editor: show the sell speed line")

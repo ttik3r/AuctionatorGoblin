@@ -12,8 +12,9 @@
 -- (full scans only) is the listing count, and short..very long the units by time-left band (only when every listing
 -- of the item had one).
 -- Tallies, for every item of the scan (AGB-719): AGB_DB.scanAll[house][itemID] = "t,units,pairs,hours,before,
--- dropped", the last scan and running sums over the pairs of scans (SD.AddTally); from RING pairs on, the older
--- ones fade as each new one comes in. One string an item, about 50 B, so the whole AH takes under 0.5 MB.
+-- dropped,lowest price,rises", the last scan and running sums over the pairs of scans (SD.AddTally); from RING pairs
+-- on, the older ones fade as each new one comes in. One string an item, about 60 B, so the whole AH takes about
+-- 0.5 MB. A tally of 0.2.0 ends at dropped: it reads with RISES rises a pair.
 -- An item missing from a scan gets 0 units once (sold out or ran out), but only when the scan is whole
 -- (SD.WholeScan: its row count is at least FULL_SHARE of the median of the house's last ROWS_KEEP whole scans of that
 -- kind; never with no history), so a cut-short scan can't fake a sell-out. A scan under MIN_GAP after the last entry
@@ -25,9 +26,12 @@
 -- Signal (SD.Drop; inferred, the scans hold no sales): between two scans MIN_GAP..MAX_GAP apart with units listed
 -- before, the drop = before - after - own - the units of the bands that could have run out in the gap
 -- (SD.Expirable), never under 0. New listings between two scans hide sales, the more the longer the gap, and an
--- expiry looks like a sale, so the drops are not the sales. SD.PerDay turns them into sales a day with a curve fitted
--- to independent hourly AH data (docs/deal-math.md, Backtests): SCALE x (drops a day) ^ DROP_POWER x (mean hours
--- between scans) ^ GAP_POWER, at most MAX_TURNS times the units usually listed.
+-- expiry looks like a sale, so the drops are not the sales. What tells them apart is the lowest price (SD.Rose): a
+-- sale takes the cheapest listing, so the lowest price goes up; an expiry takes any (AGB-721). SD.PerDay turns the
+-- drops into sales a day with a curve fitted to independent hourly AH data (docs/deal-math.md, Backtests): SCALE x
+-- (drops a day) ^ DROP_POWER x (mean hours between scans) ^ GAP_POWER x (the share of pairs with a rise) ^
+-- RISE_POWER, at most MAX_TURNS times the units usually listed. The share is (rises + RISE_ADD) / (pairs + 1), so a
+-- few scans with no rise don't read as no sales.
 -- Speed (SD.Speed of a ring, SD.TallySpeed of a tally): turnover = those sales / the units usually listed / 24, the
 -- part of the listed units that sells per hour. It is shrunk toward the median turnover of the item's class over the
 -- rings (StatsMore.ClassOf; every ring when the class has under CLASS_MIN with enough scans, TURNOVER when all of
@@ -58,7 +62,8 @@ SD.MIN_GAP = 5 * 60
 SD.MAX_GAP = 26 * 3600 -- a scan a day still pairs up
 SD.BAND_GAP = 12 * 3600 -- longest gap after a scan with bands: past it every band may have run out
 SD.BAND_MIN = { 0, 30 * 60, 2 * 3600, 12 * 3600 } -- least time left of each band (short, medium, long, very long)
-SD.SCALE, SD.DROP_POWER, SD.GAP_POWER = 0.067, 1.3, 0.78 -- the sales curve (SD.PerDay)
+SD.SCALE, SD.DROP_POWER, SD.GAP_POWER, SD.RISE_POWER, SD.RISE_ADD = 0.35, 1.3, 0.55, 0.8, 0.4 -- the sales curve (SD.PerDay)
+SD.RISES = 0.2 -- the share of pairs with a rise of a tally that did not count them (0.2.0)
 SD.MAX_TURNS = 3 -- most times a day the listed units can sell
 SD.MIN_PAIRS, SD.MIN_HOURS = 4, 3
 SD.MED_PAIRS, SD.HIGH_PAIRS = 8, 16
@@ -241,19 +246,27 @@ function SD.Drop(gap, before, after, own, expirable)
   return math.max(0, before - after - own - expirable)
 end
 
--- SD.Drop of the ring entries a and b, with the hours between them and the units before.
+-- Whether the lowest price went up between two scans, or the item sold out: p0 before, p after (nil when unknown), q
+-- units after. Never when you bought or cancelled units (own) in between: that raises it too.
+function SD.Rose(p0, p, q, own)
+  if own > 0 then return false end
+  return q <= 0 or (p0 ~= nil and p ~= nil and p > p0)
+end
+
+-- SD.Drop of the ring entries a and b, with the hours between them, the units before and SD.Rose.
 function SD.Pair(a, b)
   local gap, before = b[1] - a[1], a[2] or 0
   if a[6] ~= nil and gap > SD.BAND_GAP then return nil end
   local d = SD.Drop(gap, before, b[2] or 0, b[4] or 0, SD.Expirable(a, gap))
-  if d then return d, gap / 3600, before end
+  if d then return d, gap / 3600, before, SD.Rose(a[3], b[3], b[2] or 0, b[4] or 0) end
 end
 
 -- Units the market takes a day, from the units dropped over `pairs` pairs of scans lasting `hours` in all, with
--- `listed` units usually up (see the header).
-function SD.PerDay(dropped, hours, pairs, listed)
+-- `listed` units usually up and the lowest price going up in `rises` of the pairs (see the header).
+function SD.PerDay(dropped, hours, pairs, listed, rises)
   if dropped <= 0 or hours <= 0 then return 0 end
   local n = SD.SCALE * (dropped / hours * 24) ^ SD.DROP_POWER * (hours / pairs) ^ SD.GAP_POWER
+    * ((rises + SD.RISE_ADD) / (pairs + 1)) ^ SD.RISE_POWER
   return math.min(n, SD.MAX_TURNS * listed)
 end
 
@@ -261,37 +274,44 @@ end
 local function sum(s)
   if s.pairs > 0 then
     s.mean = s.before / s.pairs
-    s.turnover = SD.PerDay(s.dropped, s.hours, s.pairs, s.mean) / s.mean / 24
+    s.turnover = SD.PerDay(s.dropped, s.hours, s.pairs, s.mean, s.rises) / s.mean / 24
   end
   s.enough = s.pairs >= SD.MIN_PAIRS and s.hours >= SD.MIN_HOURS
   return s
 end
 
--- Raw speed of a ring: { pairs, hours, before and dropped (units, summed over the pairs), mean, turnover, enough,
--- listed (units in the newest entry), lastT (its time) }.
+-- Raw speed of a ring: { pairs, hours, before and dropped (units, summed over the pairs), rises (pairs in which the
+-- lowest price went up), mean, turnover, enough, listed (units in the newest entry), lastT (its time) }.
 function SD.Speed(ring)
   local last = ring[#ring]
-  local s = { pairs = 0, hours = 0, before = 0, dropped = 0, listed = last and last[2] or 0, lastT = last and last[1] }
+  local s = { pairs = 0, hours = 0, before = 0, dropped = 0, rises = 0, listed = last and last[2] or 0, lastT = last and last[1] }
   for i = 2, #ring do
-    local d, h, before = SD.Pair(ring[i - 1], ring[i])
-    if d then s.pairs, s.hours, s.before, s.dropped = s.pairs + 1, s.hours + h, s.before + before, s.dropped + d end
+    local d, h, before, rose = SD.Pair(ring[i - 1], ring[i])
+    if d then
+      s.pairs, s.hours, s.before, s.dropped = s.pairs + 1, s.hours + h, s.before + before, s.dropped + d
+      if rose then s.rises = s.rises + 1 end
+    end
   end
   return sum(s)
 end
 
--- The numbers of a tally: t, units, pairs, hours, before, dropped (nil for a damaged one).
+-- The numbers of a tally: t, units, pairs, hours, before, dropped, rises, lowest price (nil when unknown); nil for a
+-- damaged one.
 local function readTally(str)
-  local t, q, n, h, l, d = tostring(str):match("^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+)$")
+  local t, q, n, h, l, d, rest = tostring(str):match("^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+)(.*)$")
   t, q, n, h, l, d = tonumber(t), tonumber(q), tonumber(n), tonumber(h), tonumber(l), tonumber(d)
-  if t and q and n and h and l and d then return t, q, n, h, l, d end
+  if not (t and q and n and h and l and d) then return nil end
+  local p, r = rest:match("^,([^,]+),([^,]+)$")
+  p, r = tonumber(p), tonumber(r)
+  return t, q, n, h, l, d, r or n * SD.RISES, p and p > 0 and p or nil
 end
 
--- The tally `str` (nil: a new one) with a scan at `now` that listed q units; own: the item's SD.OwnUnits list.
--- Returned as it was when the scan adds nothing.
-function SD.AddTally(str, now, q, own)
-  local t, before, n, h, l, d
-  if str then t, before, n, h, l, d = readTally(str) end
-  if not t then return q > 0 and ("%d,%.0f,0,0,0,0"):format(now, q) or nil end
+-- The tally `str` (nil: a new one) with a scan at `now` that listed q units from p copper up (nil: no price); own:
+-- the item's SD.OwnUnits list. Returned as it was when the scan adds nothing.
+function SD.AddTally(str, now, q, p, own)
+  local t, before, n, h, l, d, r, p0
+  if str then t, before, n, h, l, d, r, p0 = readTally(str) end
+  if not t then return q > 0 and ("%d,%.0f,0,0,0,0,%.0f,0"):format(now, q, p or 0) or nil end
   if now - t < SD.MIN_GAP or (q == 0 and before == 0) then return str end
   local o = 0
   for _, u in ipairs(own or {}) do
@@ -301,17 +321,18 @@ function SD.AddTally(str, now, q, own)
   if drop then
     if n >= SD.RING then
       local k = (SD.RING - 1) / n
-      n, h, l, d = SD.RING - 1, h * k, l * k, d * k
+      n, h, l, d, r = SD.RING - 1, h * k, l * k, d * k, r * k
     end
     n, h, l, d = n + 1, h + (now - t) / 3600, l + before, d + drop
+    if SD.Rose(p0, p, q, o) then r = r + 1 end
   end
-  return ("%d,%.0f,%d,%.4g,%.6g,%.6g"):format(now, q, n, h, l, d)
+  return ("%d,%.0f,%d,%.4g,%.6g,%.6g,%.0f,%.4g"):format(now, q, n, h, l, d, q > 0 and p or 0, r)
 end
 
 -- SD.Speed of a tally; nil for a damaged one.
 function SD.TallySpeed(str)
-  local t, q, n, h, l, d = readTally(str)
-  return t and sum({ pairs = n, hours = h, before = l, dropped = d, listed = q, lastT = t }) or nil
+  local t, q, n, h, l, d, r = readTally(str)
+  return t and sum({ pairs = n, hours = h, before = l, dropped = d, rises = r, listed = q, lastT = t }) or nil
 end
 
 local function median(t)
@@ -513,7 +534,8 @@ function SD.Run(scan)
         local stopAt, lastK = clock and clock() + SD.FRAME_MS, math.min(k + SD.BATCH - 1, #ids)
         while k <= lastK do
           local id = ids[k]
-          tallies[id] = SD.AddTally(tallies[id], now, agg[id] and agg[id].q or 0, own[id])
+          local a = agg[id]
+          tallies[id] = SD.AddTally(tallies[id], now, a and a.q or 0, a and a.p, own[id])
           k = k + 1
           if stopAt and clock() >= stopAt then break end
         end

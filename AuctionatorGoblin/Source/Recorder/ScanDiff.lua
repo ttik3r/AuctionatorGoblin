@@ -331,11 +331,11 @@ function SD.Rate(s, med)
   return L["Rare"]
 end
 
-function SD.Confidence(pairs)
-  if pairs < SD.MED_PAIRS then return L["low"] end
-  if pairs >= SD.HIGH_PAIRS then return L["high"] end
-  return L["medium"]
+-- "low", "medium" or "high" for a speed read from so many pairs; SD.Confidence is its text.
+function SD.Level(pairs)
+  return pairs < SD.MED_PAIRS and "low" or pairs >= SD.HIGH_PAIRS and "high" or "medium"
 end
+function SD.Confidence(pairs) return U.ConfText(SD.Level(pairs)) end
 
 -- Speeds of every item with a fresh ring or tally in `house` (last entry within FRESH_DAYS of now): { [itemID] =
 -- SD.Speed plus rating, confidence (nil when not enough), shrunk, median (of its group), prior (see the header, per

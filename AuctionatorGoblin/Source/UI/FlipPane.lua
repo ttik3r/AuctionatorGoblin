@@ -50,13 +50,6 @@ local function fs(parent, font, justify)
   return t
 end
 
-local function pace(perDay)
-  if perDay >= 100 then return L["Busy"] end
-  if perDay >= 10 then return L["Steady"] end
-  if perDay >= 1 then return L["Patchy"] end
-  return L["Rare"]
-end
-
 local function span(hours)
   if hours < 1 then return L["under an hour"] end
   if hours < 48 then return L["about %dh"]:format(math.floor(hours + 0.5)) end
@@ -432,7 +425,7 @@ function UI.CreateFlipPane(parent, bar, btnH, desc)
     deposit.value:SetText(dep and coins(dep) or "?")
     if v.perDay then
       local a = v.perDay >= 10 and string.format("%d", math.floor(v.perDay + 0.5)) or string.format("%.1f", v.perDay)
-      sells.label:SetText(L["%s: about %s sold a day"]:format(pace(v.perDay), a))
+      sells.label:SetText(L["%s: about %s sold a day"]:format(A.DealMath.PaceWord(v.perDay), a))
       sells.value:SetText(v.plan and v.plan.hours and L["sells in %s"]:format(span(v.plan.hours)) or "")
     else
       sells.label:SetText(L["Sales unknown: buy one to try"])

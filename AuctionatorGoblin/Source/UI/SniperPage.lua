@@ -351,7 +351,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
   local function perDay(r)
-    return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim")
+    return r.perDay and string.format(r.perDay > 0 and r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim")
   end
 
   -- Crafts: one row per cached recipe with a known price for its materials and product; with Known recipes only off, also
@@ -701,6 +701,30 @@ function UI.CreateSniperPage(parent, ctx)
   end
   local function trustHint(tip) tip:Hint("click", L["see each trust check"]) end
 
+  -- Sales a day of a Deals or Flips row at the AH it sells at: "38 Steady", the word in the colour of how sure the number
+  -- is (the Sells column's). Read once a minute per row: both views keep their rows, and the scans' speeds follow a new scan.
+  local function addPace(r, ah)
+    local now = time()
+    if r.paceAt and now - r.paceAt < 60 then return end
+    r.paceAt, r.paceAH = now, ah
+    if r.itemID then r.perDay, r.paceConf = A.DealMath.Pace(r.itemID, now, ah) end
+  end
+  local PACE_COLOR = { high = "green", medium = "muted", low = "orange" }
+  local function paceText(r)
+    if not r.perDay then return S.Color("-", "dim") end
+    return perDay(r) .. " " .. S.Color(A.DealMath.PaceWord(r.perDay), PACE_COLOR[r.paceConf])
+  end
+  local PACE_TIP = L["Units sold a day, from your AH scans and your own sales: Busy from %d, Steady from %d, Patchy from %d, else Rare. Green: sure. Grey: fairly sure. Orange: a guess. \"-\": unknown."]
+    :format(A.DealMath.PACE_BUSY, A.DealMath.PACE_STEADY, A.DealMath.PACE_PATCHY)
+  -- The same on a row's tooltip in words, with the sell chance.
+  local function paceLines(tip, r)
+    if not r.perDay then tip:Data(L["Sold / day"], L["unknown"]) return end
+    tip:Data(L["Sold / day"], perDay(r) .. ", " .. A.DealMath.PaceWord(r.perDay))
+    tip:Data(L["Confidence"], U.ConfText(r.paceConf))
+    local c = A.SellChance.Chance(r.itemID, { db = A.DB.Get(), ah = r.paceAH })
+    if not c.noData then tip:Data(L["Sell chance in %dh"]:format(A.SellChance.HORIZON_HOURS), string.format("%.0f%%", c.chance * 100)) end
+  end
+
   -- Recommended: SniperPicks rows, best first. Click shows the item.
   local function tagsText(r)
     local t = {}
@@ -718,9 +742,10 @@ function UI.CreateSniperPage(parent, ctx)
       text = function(r) return S.Color(string.format("%.0f%%", r.pct * 100), "green") end },
     { key = "profit", title = L["Profit / unit"], width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
     { key = "trustScore", title = L["Trust"], width = 66, drop = 3, align = "RIGHT", text = trustText },
-    { key = "margin", title = L["Margin"], width = 62, drop = 6, align = "RIGHT",
+    { key = "margin", title = L["Margin"], width = 62, drop = 5, align = "RIGHT",
       text = function(r) return S.Color(string.format("%+.0f%%", r.margin * 100), "green") end },
-    { key = "volume", title = L["Listed / day"], width = 76, drop = 5, align = "RIGHT", text = function(r) return string.format("%.0f", r.volume) end },
+    { key = "perDay", title = L["Sold / day"], tip = PACE_TIP, width = 84, drop = 4, align = "RIGHT", text = paceText },
+    { key = "volume", title = L["Listed / day"], width = 76, drop = 6, align = "RIGHT", text = function(r) return string.format("%.0f", r.volume) end },
     { key = "age", title = L["Age"], width = 60, drop = 7, align = "RIGHT", nosort = true, text = function() return L["today"] end }, -- every pick was seen today
     { key = "tags", title = "", weight = 18, nosort = true, text = tagsText },
   }
@@ -736,6 +761,7 @@ function UI.CreateSniperPage(parent, ctx)
       tip:Money(L["Market value"], r.value)
       tip:Data(L["Of market value"], string.format("%.0f%%", r.pct * 100))
       tip:Money(L["Profit per unit"], r.profit, true)
+      paceLines(tip, r)
       tip:Data(L["Listed / day"], string.format("%.0f", r.volume))
       tip:Data(L["Held"], tostring(r.held))
       if r.flips and r.flips > 0 and r.flipROI then
@@ -1106,6 +1132,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "profit", title = L["Profit"], width = 76, align = "RIGHT", text = function(r) return S.Signed(math.floor(r.profit + 0.5)) end },
     { key = "roi", title = L["Margin"], width = 62, align = "RIGHT", text = function(r) return S.Color(string.format("%+.0f%%", r.roi * 100), "green") end },
     { key = "trustScore", title = L["Trust"], width = 78, align = "RIGHT", text = trustText },
+    { key = "perDay", title = L["Sold / day"], tip = PACE_TIP, width = 84, drop = 3, align = "RIGHT", text = paceText },
   }
   local flist = UI.CreateList(sn, fcols, { id = "sniper.flips", sortKey = "profit", sortAsc = false, rowH = S.Compact("rowH"),
     dropAnySize = true,
@@ -1121,6 +1148,7 @@ function UI.CreateSniperPage(parent, ctx)
       tip:Money(L["Net"], math.floor(r.afterCut + 0.5))
       tip:Money(L["Profit"], math.floor(r.profit + 0.5), true)
       tip:Data(L["Margin"], string.format("%+.0f%%", r.roi * 100), r.roi >= 0 and "green" or "red")
+      paceLines(tip, r)
       if r.trust then trustLine(tip, r.trust) end
       tip:Foot(L["Buy and sell are market values; net is after the %.0f%% AH cut."]:format(r.cut * 100))
       tip:Foot(L["To buy it, open the %s and scan there: this price is from an earlier scan."]:format(ahName(r.buyAH)))
@@ -1170,6 +1198,7 @@ function UI.CreateSniperPage(parent, ctx)
       end
       r.typeText = types[r.dir]
       r.age = r.priceAt and math.max(0, now - r.priceAt) or nil
+      addPace(r, r.sellAH)
       r.trustScore = r.trust and r.trust.score or -1
     end
     return Q.Sort(rows, flist.sortKey, flist.sortAsc), hidden, data.count
@@ -1454,6 +1483,7 @@ function UI.CreateSniperPage(parent, ctx)
         if not r.itemName then M.RequestName(r.itemID); r.itemName = L["Item %s"]:format(r.itemID) end
         r.link = linkOf(r.itemID)
         r.margin = r.current > 0 and r.profit / r.current or 0
+        addPace(r, Sn.ResaleAH())
         rows[#rows + 1] = r
       end
     end

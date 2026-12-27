@@ -2287,6 +2287,8 @@ AGB.AddLocale({ "zhCN" }, function(L)
   L["Price now"] = "当前价格"
   L["Profit / unit"] = "每件利润"
   L["Listed / day"] = "每日在售"
+  L["Sold / day"] = "每日售出"
+  L["Units sold a day, from your AH scans and your own sales: Busy from %d, Steady from %d, Patchy from %d, else Rare. Green: sure. Grey: fairly sure. Orange: a guess. \"-\": unknown."] = "每天售出的数量，来自你的拍卖行扫描和你自己的销售：%d 起为热销，%d 起为稳定，%d 起为时有成交，否则为偶尔。绿色：可靠。灰色：较可靠。橙色：猜测。“-”：未知。"
   L["The listing may be gone. Scan checks it live."] = "该拍卖可能已不在。扫描会实时检查。"
   L["No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."] = "还没有 Auctionator 价格。在 Auctionator 中运行一次扫描，找到的好价会显示在这里。"
   L["%d without a price"] = "%d 个没有价格"

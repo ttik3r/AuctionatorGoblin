@@ -2287,6 +2287,8 @@ AGB.AddLocale({ "ruRU" }, function(L)
   L["Price now"] = "Цена сейчас"
   L["Profit / unit"] = "Прибыль/шт."
   L["Listed / day"] = "Выставл./день"
+  L["Sold / day"] = "Продано/день"
+  L["Units sold a day, from your AH scans and your own sales: Busy from %d, Steady from %d, Patchy from %d, else Rare. Green: sure. Grey: fairly sure. Orange: a guess. \"-\": unknown."] = "Продаж в день по вашим сканированиям аукциона и вашим продажам: Бойко от %d, Стабильно от %d, Продаётся неровно от %d, иначе Редко. Зелёный: точно. Серый: довольно точно. Оранжевый: догадка. \"-\": неизвестно."
   L["The listing may be gone. Scan checks it live."] = "Лот мог уже исчезнуть. Скан проверяет вживую."
   L["No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."] = "Цен Auctionator ещё нет. Запустите сканирование в Auctionator, и найденные сделки появятся здесь."
   L["%d without a price"] = "%d без цены"

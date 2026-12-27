@@ -33,8 +33,11 @@
 --   BuyDays(qty, perDay) -> days of the market's sales that qty units are (qty / perDay), nil without a quantity or a pace
 --   BuyWarn(qty, perDay) -> the days, rounded, when they come to more than BUY_DAYS_WARN (the buy panels warn then; the
 --       purchase is never changed or blocked), else nil; nil too when the pace is unknown
---   SalesPerDay(itemID, now, ah) -> units a day the market takes at that AH (Market's demand: the market's drops and your
---       own sales), nil when unknown; reads the game's data like Quality
+--   Pace(itemID, now, ah) -> units a day the market takes at that AH (Market's demand: the market's drops and your own
+--       sales), 0 when scanned often enough and none ever sold, nil when unknown; and how sure that is: "high", "medium"
+--       or "low". Reads the game's data like Quality
+--   SalesPerDay(itemID, now, ah) -> Pace's units a day, nil for 0 too
+--   PaceWord(perDay) -> Busy (PACE_BUSY a day or more), Steady (PACE_STEADY), Patchy (PACE_PATCHY) or Rare
 --   Sold(demand, days, units, listed) -> units of `units` expected to sell within `days`: you undercut, so the
 --       demand reaches your units first, but each competing unit listed takes QUEUE_SHARE of a place in the queue:
 --       units x (1 - exp(-demand x days / (units + QUEUE_SHARE x listed)))
@@ -48,6 +51,7 @@
 --       market's chance for one unit and w = n / (n + OWN_K) for your n closed postings, sold or not. Few postings
 --       of yours: about the market's chance; many: yours, a record of not selling included
 local A = AGB
+local L = A.L
 local DM = {}
 A.DealMath = DM
 
@@ -66,6 +70,7 @@ DM.FLOOD = 1.5       -- today's listed units over this x the usual: a flood, not
 DM.FLOOD_MIN = 5     -- and this many units over the usual: on a thin item a few more listings are noise, not a wave
 DM.FRESH = 0.85      -- a previous low under this x the usual price: the dip is not new (it held for 2 scans)
 DM.HELD_VOLUME = 25  -- median units listed a day from which a low that held is the new price, not one unbought listing
+DM.PACE_BUSY, DM.PACE_STEADY, DM.PACE_PATCHY = 100, 10, 1 -- units a day each word starts at (PaceWord)
 DM.BUY_DAYS_WARN = 3  -- a purchase of more days of the market's sales than this shows a warning
 DM.OWN_K = 5         -- closed postings of yours at which your own sell chance weighs as much as the market's
 
@@ -265,13 +270,35 @@ function DM.Market(q, own, mult)
 end
 
 -- Units a day the market of an item takes at ah (nil = the open AH): DM.Market's demand from its price data and your own
--- 24 h sell chance. nil when neither shows sales.
-function DM.SalesPerDay(itemID, now, ah)
+-- 24 h sell chance. The confidence is that of the side the figure comes from: your postings (SellChance), the scans
+-- (ScanDiff), or low for the units listed each day alone.
+function DM.Pace(itemID, now, ah)
   now = now or time()
-  local SC = A.SellChance
+  local SC, SD = A.SellChance, A.ScanDiff
   local db = A.DB.ready and A.DB.Get() or nil
   local own = SC and db and SC.Chance(itemID, { db = db, now = now, ah = ah }) or nil
-  return DM.Market(DM.Quality(tostring(itemID), now, ah), own).demand
+  local q = DM.Quality(tostring(itemID), now, ah)
+  local m = DM.Market(q, own)
+  local perDay = m.demand or q.sales == 0 and 0 or nil
+  if not perDay then return nil end
+  local market = DM.Demand(q)
+  local conf
+  if m.own and not (market and market >= perDay) and perDay > 0 then conf = m.own.confidence
+  else
+    local speed = q.sales and SD.Get(itemID, { db = db, ah = ah == "blackwater" and ah or "faction", now = now })
+    conf = speed and SD.Level(speed.pairs)
+  end
+  return perDay, (conf == "high" or conf == "medium") and conf or "low"
+end
+
+function DM.SalesPerDay(itemID, now, ah)
+  local perDay = DM.Pace(itemID, now, ah)
+  return perDay and perDay > 0 and perDay or nil
+end
+
+function DM.PaceWord(perDay)
+  return perDay >= DM.PACE_BUSY and L["Busy"] or perDay >= DM.PACE_STEADY and L["Steady"]
+    or perDay >= DM.PACE_PATCHY and L["Patchy"] or L["Rare"]
 end
 
 -- Your own sell chance (m.own, from DM.Market, at the horizon days) blended into the market's chance p within days

@@ -36,6 +36,45 @@ return function(A, eq, fresh, NOW)
   eq(DM.BuyWarn(20, per), 5, "20 units at 4 a day: a warning with 5 days")
   eq(DM.BuyWarn(10, per), nil, "10 units at 4 a day: 2.5 days, no warning")
   eq(DM.SalesPerDay(556, NOW, "faction"), nil, "an item with no price data: unknown")
+
+  -- ## The pace a list row shows (AGB-707): the units a day, how sure they are, and the word for them
+  do
+    local SC, SD = A.SellChance, A.ScanDiff
+    local savedGet, savedChance = SD.Get, SC.Chance
+    local speed, own
+    SD.Get = function() return speed end
+    SC.Chance = function() return own end
+    local function pace(id) H.Bump(); return DM.Pace(id or 555, NOW, "faction") end
+    local n, conf = pace()
+    eq(n, per, "the same figure as SalesPerDay")
+    eq(conf, "low", "read from the units listed each day alone: low")
+    eq(select("#", DM.Pace(556, NOW, "faction")) > 0 and DM.Pace(556, NOW, "faction"), nil, "an item with no price data: unknown, not 0")
+    speed = { sales = 40, pairs = SD.HIGH_PAIRS }
+    n, conf = pace()
+    eq(n, 40, "the scans' sales a day")
+    eq(conf, "high", "from many scans: high")
+    speed = { sales = 40, pairs = SD.MED_PAIRS }
+    eq(select(2, pace()), "medium", "from some scans: medium")
+    speed = { sales = 40, pairs = SD.MED_PAIRS - 1 }
+    eq(select(2, pace()), "low", "from a few scans: low")
+    speed = { sales = 0, pairs = SD.HIGH_PAIRS }
+    n, conf = pace()
+    eq(n, 0, "scanned often enough and none ever sold: 0")
+    eq(conf, "high", "and sure of it")
+    eq(DM.SalesPerDay(555, NOW, "faction"), nil, "which SalesPerDay still gives as no sales")
+    own = { sold = 60 * SC.WINDOW_DAYS, confidence = "high" }
+    speed = { sales = 40, pairs = SD.MED_PAIRS }
+    n, conf = pace()
+    eq(n, 60, "your own sales when they are more")
+    eq(conf, "high", "with their own confidence")
+    own.confidence = "stale"
+    eq(select(2, pace()), "low", "sales of yours that are old: low")
+    own.confidence = "inferred"
+    eq(pace(), 40, "no postings of yours: the scans'")
+    SD.Get, SC.Chance = savedGet, savedChance
+    local W = DM.PaceWord
+    eq(W(100) .. W(99.9) .. W(10) .. W(9.9) .. W(1) .. W(0.9) .. W(0), "BusySteadySteadyPatchyPatchyRareRare", "the words and where they start")
+  end
   H.History, H.AuctionAge, M.CurrentPrice = savedH, savedAge, savedCur
   H.Bump()
   eq(DM.BuyWarn(31, 10), nil, "3.1 days reads as about 3: no warning")

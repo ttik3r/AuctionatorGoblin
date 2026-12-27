@@ -2287,6 +2287,8 @@ AGB.AddLocale({ "zhTW" }, function(L)
   L["Price now"] = "目前價格"
   L["Profit / unit"] = "每個利潤"
   L["Listed / day"] = "上架 / 天"
+  L["Sold / day"] = "售出 / 天"
+  L["Units sold a day, from your AH scans and your own sales: Busy from %d, Steady from %d, Patchy from %d, else Rare. Green: sure. Grey: fairly sure. Orange: a guess. \"-\": unknown."] = "每天售出的數量，來自你的拍賣場掃描和你自己的銷售：%d 起為熱銷，%d 起為穩定，%d 起為時有成交，否則為少見。綠色：可靠。灰色：較可靠。橙色：猜測。「-」：未知。"
   L["The listing may be gone. Scan checks it live."] = "該拍賣可能已不在。掃描會即時檢查。"
   L["No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."] = "尚無 Auctionator 價格。在 Auctionator 執行掃描，找到的好價就會顯示在這裡。"
   L["%d without a price"] = "%d 個沒有價格"

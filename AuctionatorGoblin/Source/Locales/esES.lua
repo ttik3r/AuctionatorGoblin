@@ -2287,6 +2287,8 @@ AGB.AddLocale({ "esES", "esMX" }, function(L)
   L["Price now"] = "Precio ahora"
   L["Profit / unit"] = "Beneficio / ud."
   L["Listed / day"] = "Publicados / día"
+  L["Sold / day"] = "Vendidos / día"
+  L["Units sold a day, from your AH scans and your own sales: Busy from %d, Steady from %d, Patchy from %d, else Rare. Green: sure. Grey: fairly sure. Orange: a guess. \"-\": unknown."] = "Unidades vendidas al día, según tus escaneos de la casa de subastas y tus propias ventas: Mucha venta desde %d, Constante desde %d, Venta irregular desde %d, si no Raro. Verde: seguro. Gris: bastante seguro. Naranja: una estimación. \"-\": desconocido."
   L["The listing may be gone. Scan checks it live."] = "Puede que la subasta ya no esté. Escanear lo comprueba en vivo."
   L["No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."] = "Aún no hay precios de Auctionator. Haz un escaneo en Auctionator y las ofertas que encuentre aparecerán aquí."
   L["%d without a price"] = "%d sin precio"

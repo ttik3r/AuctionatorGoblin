@@ -16,7 +16,8 @@ A **Flip** tab on the AH panel, in place of its Sniper tab: what to buy, how man
 - **Quantity**: of the cheapest listings at or under the max, the number with the most profit, at most one day of sales less what you hold, bought here or with Mass buy in the last day (bought units wait in the mail, unseen) or may still get from a purchase without an answer, and what the Sniper's budget and per-purchase cap pay for. Sales unknown: one.
 - **Deals** ("Worth checking"): `SniperPicks.Shown` and `SniperPicks.Small` (the same walk's deals under the Sniper's profit per unit), judged by the profit of the whole deal. Low-trust deals follow the Sniper's setting.
 - **No deal**: the list says why (`SniperPicks.Blind`): no scan today, none the day before (a low price may be the new price), or nothing cheap enough.
-- **Near max price** and **Not now**: watched and flipped items, and what you checked this session.
+- **Near max price**: watched and flipped items, then items of the whole scan (`SniperPicks.Near`) that would be a deal at the max price, with a deal's checks; at most 15 of each, the closest to the max first.
+- **Not now**: watched and flipped items, and what you checked this session.
 - **A press** (`Flip.Press`): Check price starts a run of Mass buy owned by `"flip"`; its answer makes the plan and revises the run to it, or stops it. Then Buy, Confirm, and "Check next".
 
 ## Mass buy additions

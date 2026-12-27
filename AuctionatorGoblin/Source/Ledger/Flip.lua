@@ -261,6 +261,28 @@ local function deals(now)
   return kept, n
 end
 
+-- The scan's items near the max price that would be a deal at it, the closest first, at most OTHER_MAX, none in seen.
+local function nearDeals(now, seen)
+  local P, s = A.SniperPicks, A.DB.Get().settings or {}
+  local least, risky = math.max(1, A.Market.MinDealProfit(s), F.MIN_DEAL), A.Trust.ShowRisky(s)
+  local out = {}
+  for _, r in ipairs(P.Near()) do
+    if #out >= F.OTHER_MAX then break end
+    local v = not seen[r.itemID] and F.View(r.itemID, now)
+    if v and v.kind == "wait" and not v.plan then
+      local units = math.max(1, math.min(v.cap, math.floor((r.volume or 0) * F.CHEAP_SHARE)))
+      if (A.Market.AfterCut(v.list, nil, v.market.cut) - v.max) * units >= least then
+        local t = P.Trust(r, now)
+        if risky or not (t and t.level == "low") then
+          v.trust = t
+          out[#out + 1] = { itemID = r.itemID, view = v, worth = v.current / v.max }
+        end
+      end
+    end
+  end
+  return out
+end
+
 -- Item ids you watch, then the ones you flipped, the most flipped first.
 local function ownItems(db)
   local out, seen = {}, {}
@@ -305,6 +327,10 @@ local function base(now)
     return a.itemID < b.itemID
   end
   table.sort(near, byPrice)
+  -- the scan's have rows of their own: neither they nor what you follow crowd out the other
+  for i = #near, F.OTHER_MAX + 1, -1 do seen[near[i].itemID] = nil; near[i] = nil end
+  for _, d in ipairs(nearDeals(now, seen)) do seen[d.itemID] = true; near[#near + 1] = d end
+  table.sort(near, byPrice)
   table.sort(no, byPrice)
   return { list = list, near = near, no = no, seen = seen, small = P.Small() }
 end
@@ -318,15 +344,15 @@ function F.Groups(now)
   local sig = table.concat({ tostring(A.DB.Get()), A.Data.version, tostring((A.History.Stamp())), math.floor(now / 60),
     tostring(shown[1]), #shown, tostring(small), #small, tostring(A.Sniper.Ready()) }, ":")
   if not (memo and memo.sig == sig) then memo = base(now); memo.sig = sig end
-  local counts = { wait = 0, skip = 0 }
+  local skips = 0
   local function put(d, checked)
     local v = checked and F.View(d.itemID, now) or d.view
     v.trust = v.trust or d.view and d.view.trust
     local k = v.kind == "buy" and "check" or v.kind
     if v.done then k = "check" end
-    if counts[k] and not v.plan then
-      if counts[k] >= F.OTHER_MAX then return end
-      counts[k] = counts[k] + 1
+    if k == "skip" and not v.plan then
+      if skips >= F.OTHER_MAX then return end
+      skips = skips + 1
     end
     table.insert(g[k], { itemID = d.itemID, view = v })
   end

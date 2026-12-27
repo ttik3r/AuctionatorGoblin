@@ -29,7 +29,10 @@
 --                   stock and the minute at once.
 --   Small()         the deals of the last walk that make a profit under opts.minProfit per unit (st.lowProfit), as Compute
 --                   rows, unsorted: the Flip tab judges a deal by its whole quantity. The table is the memo's: do not change it.
---   WalkIDs()       two sets, { [itemID] = true }: the deals of the last walk and its small ones (Recorder/PriceHours.lua)
+--   Near()          the items of the last walk priced up to Flip.NEAR times the most the Flip tab pays, with the checks of a
+--                   deal, as Compute rows with over (current / that max), the closest first, at most P.LIMIT. The memo's too.
+--   WalkIDs()       two sets, { [itemID] = true }: the deals of the last walk, and its small and near ones
+--                   (Recorder/PriceHours.lua)
 --   Blind()         why the last walk could find no deal: "stale" (most items have no price today), "gap" (most were not
 --                   scanned the day before, so a low price may have held since) or nil
 --   Subscribe(fn)   fn() after every finished walk (a page shows the new picks).
@@ -127,6 +130,16 @@ local function defaultROI(itemID)
   return ok and v or nil
 end
 
+-- An item over the most the Flip tab pays for it, but near it: into c.near (the walk's).
+local function nearMax(id, key, current, q, c)
+  local F = A.Flip
+  if current > q.price * c.pct * F.NEAR or q.flooded or q.held or (q.gap or 0) > 0 then return end
+  local max = F.MaxPrice({ usual = q.price, pct = c.pct, cut = c.cut }, q.safe)
+  if current <= max or current > max * F.NEAR then return end
+  c.near[#c.near + 1] = { itemID = id, key = key, current = current, value = q.price, safe = q.safe, pct = current / q.price,
+    profit = A.Market.AfterCut(q.safe, nil, c.cut) - current, volume = q.volume, days = q.days, over = current / max }
+end
+
 -- Price side of one item key (Auctionator's data and the settings, no records): a candidate { itemID, key, current,
 -- value, safe, pct, profit, volume, days }, or nil and the st field that counts why it dropped out (nil: not an item
 -- key), with the candidate as a third value when only its profit per unit is too low. The usual price is the recency-weighted one: a 14-day median overstates what a dip resells for (by ~25% on
@@ -142,6 +155,7 @@ local function candidate(key, c)
   if (q.gap or 0) > 0 then c.gaps = (c.gaps or 0) + 1 end
   if not (q.sigma and q.sigma < A.DealMath.MAX_SIGMA) then return nil, "volatile" end
   if not (q.volume and q.volume >= c.minVolume) then return nil, "lowVolume" end
+  if c.near then nearMax(id, key, current, q, c) end
   if current > q.price * c.pct then return nil, "notCheap" end
   if q.flooded then return nil, "flooded" end -- a cheap day with a wave of new listings: the dip is the new price
   if q.held then return nil, "settled" end -- a low that held since the previous scan is the new price: the usual lags behind
@@ -197,7 +211,7 @@ local function rank(rows)
   end)
 end
 
--- scanMemo: the last finished walk { hard, soft, t, cands, small, st }. walk: the running one, with its key list, c and
+-- scanMemo: the last finished walk { hard, soft, t, cands, small, near, st }. walk: the running one, with its key list, c and
 -- position i.
 local memo, scanMemo, walk, trustMemo
 local listeners = {}
@@ -231,6 +245,10 @@ local function advance(w, all, from)
   if i < n then C_Timer.After(0, function() advance(w) end); return end
   w.gaps = c.gaps or 0
   walk, w.keys, w.c = nil, nil, nil
+  table.sort(w.near, function(a, b)
+    if a.over ~= b.over then return a.over < b.over end
+    return a.itemID < b.itemID
+  end)
   scanMemo = w
   if C_Timer then C_Timer.After(0, notify) else notify() end
 end
@@ -243,7 +261,8 @@ local function start(hard, soft, c, st)
   for k in A.History.Keys() do keys[#keys + 1] = k end
   local sst = {}
   for k, v in pairs(st) do sst[k] = v end
-  walk = { hard = hard, soft = soft, t = c.now, c = c, keys = keys, i = 0, cands = {}, small = {}, st = sst }
+  walk = { hard = hard, soft = soft, t = c.now, c = c, keys = keys, i = 0, cands = {}, small = {}, near = {}, st = sst }
+  c.near = walk.near
   advance(walk, false, from)
 end
 
@@ -316,18 +335,27 @@ function P.Compute(opts)
   return rows, st
 end
 
-function P.Small()
+-- The last walk's list name ("small", "near") as rows, at most limit; kept in memo with the records.
+local function rowsOf(name, limit)
   P.Compute() -- starts the walk when one is due and keeps the memo to the records
   if not (scanMemo and memo and memo.scan == scanMemo and A.Modules.On("sniper") and A.DB.ready) then return {} end
-  if memo.small then return memo.small end
+  if memo[name] then return memo[name] end
   local db, now, rows = A.DB.Get(), time(), {}
   local c = { heldOf = function(id) return P.Held(id, db, now) end, roiOf = defaultROI }
-  for _, cand in ipairs(scanMemo.small) do
-    if not A.IgnoredItems.Is(db, cand.itemID) then rows[#rows + 1] = pick(cand, c) end
+  for _, cand in ipairs(scanMemo[name]) do
+    if limit and #rows >= limit then break end
+    if not A.IgnoredItems.Is(db, cand.itemID) then
+      local row = pick(cand, c)
+      row.over = cand.over
+      rows[#rows + 1] = row
+    end
   end
-  memo.small = rows
+  memo[name] = rows
   return rows
 end
+
+function P.Small() return rowsOf("small") end
+function P.Near() return rowsOf("near", P.LIMIT) end
 
 function P.Blind()
   local st = scanMemo and scanMemo.st
@@ -340,6 +368,7 @@ function P.WalkIDs()
   local deals, small = {}, {}
   for _, cand in ipairs(scanMemo and scanMemo.cands or {}) do deals[cand.itemID] = true end
   for _, cand in ipairs(scanMemo and scanMemo.small or {}) do small[cand.itemID] = true end
+  for _, cand in ipairs(scanMemo and scanMemo.near or {}) do small[cand.itemID] = true end
   return deals, small
 end
 

@@ -117,15 +117,16 @@ return function(A, eq, fresh, NOW)
     GetContainerItemInfo = function() return nil end }
   C_Item = { GetItemMaxStackSizeByID = function() return 200 end }
   local DM, P = A.DealMath, A.SniperPicks
-  local real = { q = DM.Quality, d = DM.SalesPerDay, held = P.Held, shown = P.Shown, small = P.Small, trust = P.Trust }
+  local real = { q = DM.Quality, d = DM.SalesPerDay, held = P.Held, shown = P.Shown, small = P.Small, near = P.Near, trust = P.Trust }
   local quality = {}
   DM.Quality = function(key) return quality[tonumber(key)] or { ok = false, reason = "noPrice" } end
   DM.SalesPerDay = function(id) return quality[id] and quality[id].perDay end
   P.Held = function() return 0 end
   P.Trust = function() return nil end
-  local shown, small = {}, {}
+  local shown, small, near = {}, {}, {}
   P.Shown = function() return shown, {}, 0 end
   P.Small = function() return small end
+  P.Near = function() return near end
   local function item(id, o)
     local q = { ok = true, price = 4400, safe = 4300, current = 2600, age = 0, gap = 0, volume = 200, perDay = 900 }
     for k, v in pairs(o or {}) do q[k] = v end
@@ -310,12 +311,37 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   eq(F.Press(100), false, "AH closed: no check")
 
+  -- near the max price, from the whole scan: only what would be a deal at the max, closest first
+  open()
+  shown, small = {}, {}
+  near = { item(501, { current = 3200 }), item(502, { current = 3900 }), item(503, { current = 3300, perDay = 0 }),
+    item(504, { current = 3300 }), item(505, { price = 44, safe = 43, current = 33, volume = 10 }), item(506, { current = 9000 }) }
+  P.Trust = function(row) return row.itemID == 504 and { level = "low" } or nil end
+  local function waits() local out = {}; for _, d in ipairs(F.Groups().wait) do out[#out + 1] = d.itemID end; return table.concat(out, ",") end
+  eq(waits(), "501,502", "near: never sold, low trust, worth nothing and too dear stay out")
+  F.Clear(); A.DB.Get().settings.sniperShowRisky = true
+  eq(waits(), "501,504,502", "near: low trust with the setting on"); A.DB.Get().settings.sniperShowRisky = nil
+  P.Trust = function() return nil end
+  near = {}
+  for i = 1, F.OTHER_MAX + 5 do near[i] = item(600 + i, { current = 3100 + i }) end
+  item(700, { current = 3950 });
+  F.Clear(); eq(#F.Groups().wait, F.OTHER_MAX, "near: capped"); eq(F.Groups().wait[1].itemID, 601, "near: the closest first")
+  local MW = A.Market.WatchItems
+  A.Market.WatchItems = function() return { "700" } end
+  F.Clear(); local w = F.Groups().wait
+  eq(#w, F.OTHER_MAX + 1, "near: what you watch comes on top"); eq(w[#w].itemID, 700, "near: the closest first, whoever found it")
+  local own = {}
+  for i = 1, F.OTHER_MAX + 5 do own[i] = tostring(800 + i); item(800 + i, { current = 3100 + i }) end
+  A.Market.WatchItems = function() return own end
+  F.Clear(); eq(#F.Groups().wait, 2 * F.OTHER_MAX, "near: a long watch list leaves the scan its rows")
+  A.Market.WatchItems = MW; near = {}
+
   -- the Sniper module off: no deals
   open(); shown = { item(100) }
   A.Modules.Set("sniper", false); eq(#F.Groups().check, 0, "Sniper off: no deals"); A.Modules.Set("sniper", true)
 
   -- ## SniperPicks.Small: under the profit per unit, same walk ------------------------------------------------
-  P.Shown, P.Small, P.Held, P.Trust = real.shown, real.small, real.held, real.trust
+  P.Shown, P.Small, P.Near, P.Held, P.Trust = real.shown, real.small, real.near, real.held, real.trust
   fresh(); P.ResetCache()
   local HK, HC, HA, HS = A.History.Keys, A.Market.CurrentPrice, A.History.AuctionAge, A.History.Stamp
   A.History.Keys = function() local k; return function() k = next({ ["5"] = 1, ["6"] = 1 }, k); return k end end
@@ -329,8 +355,26 @@ return function(A, eq, fresh, NOW)
   local lil = P.Small()
   eq(#big, 1, "Compute: over 1g each"); eq(big[1] and big[1].itemID, 6, "Compute: the dear one")
   eq(#lil, 1, "Small: under it, with a profit"); eq(lil[1] and lil[1].itemID, 5, "Small: the cheap one")
-  eq(P.Blind(), nil, "Blind: both days scanned")
-  local Q = DM.Quality
+  eq(P.Blind(), nil, "Blind: both days scanned"); eq(#P.Near(), 0, "Near: both are under the max")
+  local Q, price = DM.Quality, {}
+  A.Market.CurrentPrice = function(k) return price[k] end
+  local function nearIDs(a, b)
+    price["5"], price["6"] = a, b; P.ResetCache(); P.Compute()
+    local out = {}
+    for i, r in ipairs(P.Near()) do out[i] = r.itemID end
+    return table.concat(out, ",")
+  end
+  local pct = A.Sniper.DefaultPct()
+  eq(nearIDs(math.ceil(200 * pct * 1.2), math.ceil(400000 * pct * 1.1)), "6,5", "Near: up to NEAR over the max, closest first")
+  eq(nearIDs(math.ceil(200 * pct * 1.4), 400000), "", "Near: not further over")
+  local _, walked = P.WalkIDs(); eq(walked[5], nil, "Near: not in the hours when too dear")
+  nearIDs(math.ceil(200 * pct * 1.2), 400000); _, walked = P.WalkIDs(); eq(walked[5], true, "Near: its hours are kept")
+  DM.Quality = function(k) local q = Q(k); q.held = true; return q end
+  eq(nearIDs(math.ceil(200 * pct * 1.2), 400000), "", "Near: not a price that fell and held")
+  DM.Quality = function(k) local q = Q(k); q.safe = q.price * 0.7; return q end
+  local tight = math.floor(A.Market.AfterCut(280000, nil, A.Sniper.Cut(A.Sniper.ResaleAH())) / (1 + F.MIN_MARGIN))
+  eq(nearIDs(1000, tight + 100), tight < 400000 * pct and "6" or "", "Near: under the buy share but over the max of its margin")
+  DM.Quality = Q; A.Market.CurrentPrice = function(k) return k == "5" and 100 or 200000 end
   DM.Quality = function(k) local q = Q(k); q.gap = 2; return q end
   P.ResetCache(); eq(#P.Compute(), 0, "a gap before today: no deal"); eq(P.Blind(), "gap", "Blind: the day before was not scanned")
   A.History.AuctionAge = function() return 1 end

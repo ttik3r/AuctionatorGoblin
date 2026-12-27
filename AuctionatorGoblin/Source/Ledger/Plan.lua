@@ -628,7 +628,7 @@ end
 -- (purchases left; nil = unlimited)) as buy actions (kind merchant, AGB-689): whole purchases of the stack while the next
 -- one's expected profit pays (the marginal rule of the buys), at most the stock and P.MERCHANT_MAX units; each unit sells
 -- at the market's sell price (min(safe, today's)) after the cut, behind what you hold and the plan queues. ctx: FromBuys'
--- (stop, ignoredItems, hours, cut, marketOf, haveOf, queued, depositOf, counts, keep) plus skip ({ [itemID] = true }:
+-- (stop, ignoredItems, hours, cut, marketOf, haveOf, queued, depositOf, counts, keep, trade) plus skip ({ [itemID] = true }:
 -- items another action buys). Returns every merchant action, kept or not.
 function P.FromMerchant(rows, ctx)
   local out, stop, skip, hours = {}, ctx.stop or {}, ctx.skip or {}, ctx.hours or P.Hours()
@@ -1068,6 +1068,7 @@ function P.Finish(slow, inp)
   -- a merchant item no buy covers (AGB-689): bought at the merchant, it sells behind the buys; a shown one is a purchase
   P.FromMerchant(inp.merchant, { stop = inp.stop or {}, ignoredItems = inp.ignoredItems, hours = inp.hours, cut = inp.cut,
     depositOf = inp.depositOf, marketOf = inp.marketOf, haveOf = inp.haveOf, queued = queued, counts = counts, skip = bought,
+    trade = lim.trade,
     keep = function(a)
       if not take(a) then return false end
       if not hid[a] then bought[a.itemID] = true end

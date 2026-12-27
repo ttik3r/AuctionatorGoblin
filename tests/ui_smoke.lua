@@ -7546,6 +7546,12 @@ do
       check(view.page == "bags" and col == "vendor", "free up gold: the Bags page should show the item in its Vendor column, got " .. tostring(view.page) .. " / " .. tostring(col))
       goTo("Goblinomics", "goldmaking"); click(visibleButton("Plan"), "Plan after Bags"); tickSeconds(0.3)
     end
+    -- the note names the amount the limits scale to: the typed one, without the gold the sales free (AGB-687)
+    local investKept = db.settings.planInvest
+    type_(pv.box, "2g")
+    check(pv.result.freed > 0 and plain(pv.noteFull or ""):find("Scaled to " .. plain(U.CoinsShort(20000)) .. ":", 1, true),
+      "free up gold: the note should scale to the 2g typed: " .. plain(pv.noteFull or ""))
+    type_(pv.box, investKept and U.PlainMoney(investKept) or "")
     click(visibleButton(P.KINDS.stock.chip .. " " .. n), "stock chip off"); tickSeconds(0.3)
     check(db.settings.planKindsOff and db.settings.planKindsOff.stock and pv.result.freed == 0 and pv.result.kinds.stock == n,
       "free up gold: the Stock chip off hides the actions and their gold and keeps its count")

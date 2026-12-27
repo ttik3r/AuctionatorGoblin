@@ -164,6 +164,11 @@ return function(A, eq, fresh, NOW)
   local kinds = {}
   for _, x in ipairs(plan.actions) do if x.itemID == 93001 then kinds[#kinds + 1] = x.kind end end
   eq(table.concat(kinds, ","), "buy", "a Sniper buy of the item wins: one purchase per item")
+  -- under Plan.BANKROLL it pays the scaled trade cost, as every other purchase does (AGB-687)
+  P.TRADE_COST = limits.trade
+  plan = build({ gold = 10 * G })
+  eq(plan.limits.trade < limits.trade and plan.actions[1] and plan.actions[1].trade, plan.limits.trade, "a small amount: the scaled trade cost")
+  P.TRADE_COST = 0
 
   -- ## At the merchant (AGB-698): the open window's wares, marked when their AH net beats the merchant's unit price
   for _, k in ipairs(names) do saved[k] = _G[k] end

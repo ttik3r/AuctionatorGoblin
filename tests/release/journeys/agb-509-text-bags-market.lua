@@ -245,7 +245,7 @@ return {
     for _, r in ipairs(rowsOf(P, fp.mobLoot)) do if r.data.classic and r.text:find(C_Item.GetItemNameByID(HALBERD), 1, true) then recipe = r end end
     if P.expect(recipe, "the Hideskinner's loot lists a recipe from the Classic data") then
       tip = P.hover(recipe.frame)
-      tipHas(P, tip, "Drop % from original Classic data.", "the Classic row's tip is short")
+      tipHas(P, tip, "Drop % from original Classic data", "the Classic row's tip is short")
       tipLacks(P, tip, "Drop % is original Classic's data.")
       P.unhover()
     end

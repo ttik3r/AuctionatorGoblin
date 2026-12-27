@@ -69,9 +69,9 @@ return {
       P.expect(faRow.payback > RS.Payback(faRow.price, faRow.profit), "which takes longer than the recipe's price alone")
       P.expect(cell(P, fa, list, "payback"):find("^" .. faRow.payback .. " craft"), "the Pays back cell shows it", cell(P, fa, list, "payback"))
       local tip = P.hover(fa)
-      local est = faRow.climbEst and " (estimate)" or ""
-      P.expect(tip and tip:find("Climb from 1 to 180: " .. P.Ids.plain(U.Coins(faRow.climb, true)) .. est, 1, true), "the tooltip gives the climb", tip)
-      P.expect(tip and tip:find("Recipe and climb: " .. P.Ids.plain(U.Coins(faRow.price + faRow.climb, true)), 1, true), "and the recipe and climb together", tip)
+      P.expect(tip and tip:find("Climb from 1 to 180  " .. P.Ids.plain(U.Coins(faRow.climb, true)), 1, true), "the tooltip gives the climb", tip)
+      P.eq(tip and tip:find("The climb price is an estimate", 1, true) ~= nil, faRow.climbEst and true or false, "and says when that price is an estimate")
+      P.expect(tip and tip:find("Recipe and climb  " .. P.Ids.plain(U.Coins(faRow.price + faRow.climb, true)), 1, true), "and the recipe and climb together", tip)
       P.unhover()
     end
 
@@ -84,7 +84,7 @@ return {
       P.eq(engRow.climbTo, 180, "and ends at the recipe's skill")
       P.expect(engRow.climb ~= nil, "and is priced")
       local tip = P.hover(eng)
-      P.expect(tip and tip:find("Climb from 150 to 180: ", 1, true), "the tooltip gives it", tip)
+      P.expect(tip and tip:find("Climb from 150 to 180  " .. P.Ids.plain(U.Coins(engRow.climb, true)), 1, true), "the tooltip gives it", tip)
       P.unhover()
     end
 

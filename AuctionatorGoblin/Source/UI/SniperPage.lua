@@ -1355,7 +1355,7 @@ function UI.CreateSniperPage(parent, ctx)
     local empty
     if not st.open then empty = L["Open the AH to scan."]
     elseif st.total == 0 and #Sn.List() + #(Picks.Compute()) == 0 then empty = L["Nothing to scan: no deals or eligible My list items."]
-    elseif st.total == 0 then empty = L["Press Scan on the AH panel's Sniper tab, or the Scan key.\nOne item per press."]
+    elseif st.total == 0 then empty = L["Press Scan on the AH panel's Plan tab, or the Scan key.\nOne item per press."]
     elseif st.done then
       empty = hidden > 0 and (hidden == 1 and L["%s low-trust listing hidden. Click Show low-trust to see them."] or L["%s low-trust listings hidden. Click Show low-trust to see them."]):format(hidden)
         or smallText and (L["No listings meet your Buy at prices or Min profit: %s (Min profit in Settings > Prices and deals)."]:format(smallText)

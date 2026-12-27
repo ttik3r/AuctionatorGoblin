@@ -74,7 +74,7 @@ return {
     local panel = A.UI.AHPanelFrame()
     local want = {
       recent = "Sales, buys, postings", undercut = "Open postings", bags = "Sell advice", plan = "Buys and crafts",
-      snipe = "Below market value",
+      flip = "Buy low, list higher",
     }
     local seen = 0
     for _, tab in ipairs(panel.tabs) do
@@ -100,7 +100,7 @@ return {
 
     P.step("a Sniper listing's trust checks say one fact each")
     P.ah(true)
-    for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" and tab:IsVisible() then P.click(tab); break end end
+    for _, tab in ipairs(panel.tabs) do if tab.key == "plan" and tab:IsVisible() then P.click(tab); break end end
     P.click(panel.scanBtn)
     P.wait(1)
     P.click(panel.open)
@@ -177,7 +177,6 @@ return {
     for _, d in ipairs({
       { "plan", "Nothing to invest in" },
       { "crafts", "Open a profession window to read recipes" },
-      { "snipe", "No deals yet" },
     }) do
       for _, tab in ipairs(panel.tabs) do
         if tab.key == d[1] and tab:IsVisible() then
@@ -190,7 +189,7 @@ return {
         end
       end
     end
-    P.eq(seen, 3, "the three tool tabs without rows were opened")
+    P.eq(seen, 2, "the two tool tabs without rows were opened")
     P.notSee("No Sniper hits yet. Click Scan to search.")
     P.notSee("No crafts: open a profession window to read its recipes.")
     P.notSee("No items in the price data sell under")

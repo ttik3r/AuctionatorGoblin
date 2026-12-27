@@ -355,6 +355,7 @@ SE.NO_CONTROL = {
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Mail > Mail helper puts it back)",
   dePos = "the Disenchant helper's position (drag it; it opens where you left it)",
+  ahPanelPos = "the AH panel floating (drag its title bar, or its Float button) or docked (its Dock button)",
   shoppingPos = "the AGB Shopping List window's position (drag it; it opens where you left it)",
   helpersTab = "the old Helpers tab's switch: moved into servicesPage when the Services tab first builds",
   servicesPage = "the Services tab's own page row (the page it shows)",
@@ -596,7 +597,7 @@ local RESET_WHAT = {
 }
 local MODULES = L["Feature switches: all back on"]
 local POSITIONS = L["Window size and position, minimap button, Mail helper panel and Take gold button positions"]
-local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, mailToastDock = true, dePos = true, shoppingPos = true, helperWin = true, tipEditorWin = true }
+local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true, mailToastDock = true, dePos = true, ahPanelPos = true, shoppingPos = true, helperWin = true, tipEditorWin = true }
 local VIEWS = L["What the pages remember: views, sorts, Market selection, Plan amount"]
 
 -- The marks of what you made (they go and stay with it: watchKindsV says the watch groups were migrated, so without it

@@ -10,7 +10,7 @@ return {
     local A, Sn = P.A, P.A.Sniper
     P.ah(true)
     local panel = A.UI.AHPanelFrame()
-    for _, tab in ipairs(panel.tabs) do if tab.key == "snipe" then P.click(tab); break end end
+    for _, tab in ipairs(panel.tabs) do if tab.key == "plan" then P.click(tab); break end end
     P.click(panel.scanBtn)
     P.wait(1)
     P.click(panel.open)

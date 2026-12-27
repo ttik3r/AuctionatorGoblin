@@ -519,6 +519,7 @@ function SD.Run(scan)
         end
         if k <= #ids then return true end
         SD.Commit(db, house, agg, tracked, now, own, whole)
+        A.PriceHours.AddScan(db, house, agg, tracked, now)
         SD.version = SD.version + 1
         st.lastAt[house] = now
         if A.Data then A.Data.Changed() end

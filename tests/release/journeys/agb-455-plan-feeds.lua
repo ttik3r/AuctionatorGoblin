@@ -10,12 +10,8 @@ local function actionOf(pv, kind)
   for _, a in ipairs(pv.result.actions) do if a.kind == kind then return a end end
 end
 
-local function rowFor(P, pv, a)
-  for _, c in ipairs(P.all({ kind = "Button", within = pv.list.frame })) do
-    local d = c.f.data
-    if d and d.action == a or d == a then return c.f end
-  end
-end
+-- the action's row, wheeled into view: what the player holds (Stock, AGB-688) fills the first screen of the list
+local function rowFor(P, pv, a) return P.listRow(pv.list, function(row) return row.data == a end) end
 
 -- The saved data the three feeds read: Elowen's Mooncloth and Cassiel's transmutes are ready, Auctionator prices a
 -- recipe Cassiel can learn from a Favor vendor far above its crate fill (the player holds two crates), and an item's

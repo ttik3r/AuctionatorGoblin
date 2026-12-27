@@ -3,7 +3,7 @@
 -- A scan knows an item's lowest price and total units, never how many units sit at each price, so a deal has a quantity
 -- and a list price only after a check: one search of the item, which is a run of Mass buy (Ledger/MassBuy.lua) owned by
 -- "flip". The purchases are that run's, with the Sniper's guards and its confirmation window. A press does one step;
--- nothing here searches or buys from an event. Session only; nothing is saved.
+-- nothing here searches or buys from an event. Session only; what it bought is saved (Inventory.Due).
 --
 -- API
 --   MaxPrice(m, list)      the most to pay for one: the usual price times the buy share, and at most the list price after
@@ -21,6 +21,7 @@
 --                          list, each, volume, perDay, held, cap, trust, plan, t (time of the check), bought, spent, done
 --                          ({ qty, spent }), note, bad }. plan is set once checked, for FRESH seconds (longer with the AH
 --                          closed, or during its run); usual is nil without price data
+--                          The buy share changed: the check is over, and a run on it buys no more
 --   Step(itemID)           what a press does: "check" | "busy" | "buy" (next) | "confirm" (quote) | "sent" | "held" |
 --                          "next" (the next deal's itemID), or nil
 --   Press(itemID)          does it. ok, why[, info] as MassBuy.Press; "next" only returns true, "next", itemID
@@ -44,14 +45,13 @@ F.FRESH = 600         -- seconds a check stands
 F.FRESH_AWAY = 43200  -- with the AH closed
 
 local results = {} -- [itemID] = { t (time()), m, plan, cap (at the start), done = { qty, spent } }
-local bought = {}  -- [itemID] = { base (held before), qty, t }: what Flip and Mass buy bought this session, for F.DAYS
 local memo
 local callbacks = {}
 
 function F.OnUpdate(fn) callbacks[#callbacks + 1] = fn end
 local function fire(kind) for _, fn in ipairs(callbacks) do pcall(fn, kind) end end
 
-function F.Clear() results, memo, bought = {}, nil, {} end
+function F.Clear() results, memo = {}, nil end
 
 -- ## The plan -------------------------------------------------------------------------------------------
 
@@ -138,15 +138,12 @@ end
 
 -- What you have of an item. Bought units count at once: they wait in the mail, which Held reads only once it is opened.
 local function heldOf(itemID, now)
-  local held, b = A.SniperPicks.Held(itemID, nil, now) or 0, bought[itemID]
-  if b and now - b.t >= F.DAYS * 86400 then bought[itemID], b = nil, nil end
-  return b and math.max(held, b.base + b.qty) or held, b
+  return (A.SniperPicks.Held(itemID, nil, now) or 0) + A.Inventory.Due(A.DB.Get(), itemID, now)
 end
 
 local function count(itemID, qty, now)
-  local held, b = heldOf(itemID, now)
-  if not b then b = { base = held, qty = 0 }; bought[itemID] = b end
-  b.qty, b.t = b.qty + qty, now
+  A.Inventory.AddDue(A.DB.Get(), A.Util.Char(), itemID, qty, now)
+  memo = nil -- its views say what is held
 end
 
 -- Units a flip may still hold: F.DAYS of sales (one when unknown) less what you have, with what a purchase
@@ -168,12 +165,17 @@ local function runOf(itemID)
   if st.owner == F.OWNER and st.itemID == itemID then return st end
 end
 
--- The check of an item while it stands.
+-- The buy share is not what it was when m was read.
+local function moved(m) return A.Sniper.DefaultPct() ~= m.pct end
+
+-- The check of an item while it stands. A changed buy share ends it, but not a purchase already sent or made.
 local function resultOf(itemID, now)
   local r = results[itemID]
   if not r then return nil end
   local st = runOf(itemID)
-  if st and st.active or now - r.t <= (A.Sniper.Ready() and F.FRESH or F.FRESH_AWAY) then return r end
+  local active = st and st.active
+  if moved(r.m) and (active and st.step ~= "sent" or not active and not r.done) then return nil end
+  if active or now - r.t <= (A.Sniper.Ready() and F.FRESH or F.FRESH_AWAY) then return r end
 end
 
 -- What an unchecked item looks like from the last scan: kind and why.
@@ -357,10 +359,16 @@ local function nextDeal(itemID, now)
   end
 end
 
+-- Is the run at a step that needs no plan, or does its plan still stand? If not, a press checks again.
+local function follows(st, now)
+  local s = st.step
+  return s ~= "search" and s ~= "buy" and s ~= "confirm" or resultOf(st.itemID, now) ~= nil
+end
+
 function F.Step(itemID)
   local now = time()
   local st = runOf(itemID)
-  if st and st.active then
+  if st and st.active and follows(st, now) then
     local s = st.step
     if s == "search" then return "check" end
     if s == "waiting" then return "busy" end
@@ -377,13 +385,22 @@ function F.Step(itemID)
   return results[itemID] and "check" or nil
 end
 
+-- The most the run may pay for a unit now; 0 when its plan takes units over that.
+local function limit(itemID)
+  local m, r = market(itemID, time()), results[itemID]
+  local plan = r and r.plan
+  local max = m and F.MaxPrice(m, plan and plan.list or m.list) or 0
+  return plan and (plan.top or 0) > max and 0 or max
+end
+
 local function check(itemID)
   local now = time()
   local m = market(itemID, now)
   local max = m and F.MaxPrice(m, m.list) or 0
   if max < 1 then return false, L["No usual price for this item yet."] end
   local cap = capOf(m, now)
-  return A.MassBuy.Start({ itemID = itemID, qty = math.max(1, cap), max = max, owner = F.OWNER, plain = true })
+  return A.MassBuy.Start({ itemID = itemID, qty = math.max(1, cap), max = max, owner = F.OWNER, plain = true,
+    limit = function() return limit(itemID) end })
 end
 
 function F.Press(itemID)
@@ -394,7 +411,7 @@ function F.Press(itemID)
   if not A.Sniper.Ready() then return false, A.Modules.On("sniper") and L["AH is closed"] or L["Sniper is off"] end
   local st = MB.Status()
   if (st.active or st.ended == "none") and st.owner ~= F.OWNER then return false, L["Stop the Mass buy run first."] end
-  if runOf(itemID) and st.active then return MB.Press(F.OWNER) end
+  if runOf(itemID) and st.active and follows(st, time()) then return MB.Press(F.OWNER) end
   return check(itemID)
 end
 
@@ -414,6 +431,15 @@ local function settle(st)
   results[id] = r
   if plan.qty > 0 then A.MassBuy.Revise(plan.qty, plan.top) else A.MassBuy.Stop() end
 end
+
+-- Bought through the Sniper itself (a row's Buy, Buy next): held from now on, and a plan made before it is over. Mass
+-- buy's purchases go through the Sniper too, untagged, and are counted below.
+A.Sniper.OnUpdate(function(kind, _, p)
+  if kind ~= "bought" or not p or p.hit and p.hit.untagged then return end
+  count(p.itemID, p.qty or 1, time())
+  results[p.itemID] = nil
+  fire("held")
+end)
 
 A.MassBuy.OnUpdate(function(kind, purchase)
   local st = A.MassBuy.Status()

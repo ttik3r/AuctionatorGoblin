@@ -272,6 +272,55 @@ return function(A, eq, fresh, NOW)
   eq(bok, false, "Confirm re-checks the gold"); eq(kind, "afford", "afford"); eq(ncalls("confirmc"), 0, "nothing sent")
   SN.CancelPurchase()
 
+  -- a Buy at lowered while a quote waits (AGB-737): no route pays over the max as it is now, and the quote is dropped
+  local ways = {
+    row = function() return SN.Confirm() end,
+    key = function() return SN.BuyPress() end,
+    wheel = function() return SN.WheelPress(1) end,
+    window = function() return SN.Confirm(SN.AskInfo()) end,
+  }
+  local lowered = {
+    ["default share"] = { function() SN.Remove(100) end, function() AGB_DB.settings.sniperDefaultPct = 0.5 end },
+    ["My list share"] = { function() end, function() SN.Set(100, { pct = 0.5 }) end },
+    ["My list price"] = { function() SN.Set(100, { mode = "max", max = 700 }) end, function() SN.Set(100, { max = 500 }) end },
+  }
+  local realTime, skew = GetTime, 0
+  GetTime = function() return time() + skew end
+  for what, how in pairs(lowered) do
+    for way, press in pairs(ways) do
+      local at = what .. ", " .. way .. ": "
+      reset(); how[1]()
+      if way == "window" then AGB_DB.settings.sniperAsk = "always" end
+      hit = commodityHit(); eq((SN.Buy(hit, 100)), true, at .. "starts")
+      A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 600, 60000); skew = skew + 5
+      how[2]()
+      eq((press()), false, at .. "refused"); eq(ncalls("confirmc"), 0, at .. "nothing paid"); eq(ncalls("cancelc"), 1, at .. "the quote is dropped")
+      eq(SN.AskInfo(), nil, at .. "and not offered")
+      SN.CancelPurchase(); eq((SN.Buy(hit, 100)), false, at .. "the old row starts no new one")
+      -- a new max the quote is still under: bought
+      reset(); how[1]()
+      if way == "window" then AGB_DB.settings.sniperAsk = "always" end
+      SN.Buy(commodityHit(), 100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 400, 40000); skew = skew + 5
+      how[2](); eq((press()), true, at .. "a quote under the new max is paid"); eq(ncalls("confirmc"), 1, at .. "once")
+    end
+  end
+  -- the change comes before the quote: it is not even offered
+  reset(); SN.Buy(commodityHit(), 100); SN.Set(100, { pct = 0.5 }); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 600, 60000)
+  eq(SN.Pending().offer, nil, "lowered before the quote: not offered"); eq((SN.Confirm()), false, "nor bought"); SN.CancelPurchase()
+  -- Buy next leaves the listing out and goes on
+  reset(); commodityHit(); SN.Set(100, { pct = 0.5 })
+  SN.BuyPress(); eq(ncalls("startc"), 0, "Buy next: a listing over the new max is not started"); eq(#SN.Hits(), 0, "and left out")
+  -- a single auction
+  for way, press in pairs(ways) do
+    reset()
+    if way == "window" then AGB_DB.settings.sniperAsk = "always" end
+    rows[200] = { { buyoutAmount = 3000, quantity = 1, auctionID = 22 } }
+    local h = scan(200, false); SN.Buy(h, 1); A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 }); skew = skew + 5
+    SN.Set(200, { pct = 0.5 })
+    eq((press()), false, "auction, " .. way .. ": refused"); eq(ncalls("bid"), 0, "auction, " .. way .. ": no bid"); SN.CancelPurchase()
+  end
+  GetTime = realTime
+
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   for _, k in ipairs(names) do rawset(_G, k, saved[k]) end
 end

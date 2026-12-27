@@ -9,7 +9,9 @@
 --                             units of random-suffix gear by History.VersionKey, bound units left out; a location
 --                             without any is absent, and snapshots from before it have none),
 --                             bound = { bags = {[itemID] = n}, bank = } (AGB-551: units soulbound or account-bound,
---                             at most the location's count; valued at the vendor price; absent like versions) }
+--                             at most the location's count; valued at the vendor price; absent like versions),
+--                             due = { { itemID, qty, time }, ... } (AGB-737: bought through the addon and waiting in the
+--                             mail, until the inbox is read; see I.Due) }
 --   AGB_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
 --                             auctions) after the AH cut (Market.HeldValue) when last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
@@ -92,6 +94,41 @@ function I.Set(db, char, loc, counts, t, versions, bound)
   c.t[loc] = t
   setAt(c, "versions", loc, vers)
   setAt(c, "bound", loc, bnd)
+end
+
+-- Units bought that wait in the mail: no snapshot has them until the inbox is read, and the snapshot of that read counts
+-- them from then on (I.MailRead drops them here). An inbox never read: gone after DUE_DAYS, as its mail is.
+I.DUE_DAYS = 30
+function I.AddDue(db, char, itemID, qty, t)
+  if not (db and char and type(itemID) == "number" and type(qty) == "number" and qty > 0) then return end
+  db.inv = db.inv or {}
+  local c = db.inv[char] or { t = {} }
+  db.inv[char] = c
+  c.due = c.due or {}
+  table.insert(c.due, { itemID, qty, t })
+end
+
+-- shown: the items read, when the inbox holds more mail than the client shows. Only those are dropped then; the rest may
+-- be in the mails not shown yet.
+function I.MailRead(db, char, shown)
+  local c = db and db.inv and db.inv[char]
+  if not (c and c.due) then return end
+  local left
+  for _, d in ipairs(shown and c.due or {}) do
+    if not shown[d[1]] then left = left or {}; left[#left + 1] = d end
+  end
+  c.due = left
+end
+
+-- Units of an item on their way to every character (ignored characters left out, as in SniperPicks.Held).
+function I.Due(db, itemID, now)
+  local n = 0
+  for char, c in pairs(db and db.inv or {}) do
+    for _, d in ipairs(not A.Query.IsIgnored(char) and c.due or {}) do
+      if d[1] == itemID and now - d[3] < I.DUE_DAYS * 86400 then n = n + d[2] end
+    end
+  end
+  return n
 end
 
 -- The versions of one location of a character's snapshot ({[itemID] = {[versionKey] = n}}), nil when it has none.

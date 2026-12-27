@@ -390,13 +390,22 @@ function F.Step(itemID)
   return results[itemID] and "check" or nil
 end
 
+-- The most the run may pay for a unit now; 0 when its plan takes units over that.
+local function limit(itemID)
+  local m, r = market(itemID, time()), results[itemID]
+  local plan = r and r.plan
+  local max = m and F.MaxPrice(m, plan and plan.list or m.list) or 0
+  return plan and (plan.top or 0) > max and 0 or max
+end
+
 local function check(itemID)
   local now = time()
   local m = market(itemID, now)
   local max = m and F.MaxPrice(m, m.list) or 0
   if max < 1 then return false, L["No usual price for this item yet."] end
   local cap = capOf(m, now)
-  return A.MassBuy.Start({ itemID = itemID, qty = math.max(1, cap), max = max, owner = F.OWNER, plain = true })
+  return A.MassBuy.Start({ itemID = itemID, qty = math.max(1, cap), max = max, owner = F.OWNER, plain = true,
+    limit = function() return limit(itemID) end })
 end
 
 function F.Press(itemID)

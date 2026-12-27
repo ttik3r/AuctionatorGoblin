@@ -358,6 +358,26 @@ return function(A, eq, fresh, NOW)
     eq(count("startc:"), starts, at .. ": a press starts no purchase"); eq(count("confirmc:"), 0, at .. ": and pays nothing")
     eq(F.View(100).max, 2200, at .. ": the new max"); eq(F.View(100).plan.qty, 0, at .. ": nothing under it")
   end
+  -- the Sniper's own key, wheel and window confirm the run's quote too: not over the new max either
+  for way, press in pairs({
+    key = function() return Sn.BuyPress() end,
+    wheel = function() return Sn.WheelPress(1) end,
+    window = function() return Sn.Confirm(Sn.AskInfo()) end,
+  }) do
+    for _, case in ipairs({ { 0.5, false }, { 0.6, true } }) do -- 2200 and 2640 against 2600
+      open(); shown = { item(100) }; book[100] = list({ 2600, 40 })
+      if way == "window" then AGB_DB.settings.sniperAsk = "always" end
+      F.Press(100); answer(100); F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 104000); clock = clock + 5
+      AGB_DB.settings.sniperDefaultPct = case[1]
+      eq((press()), case[2], way .. ": a quote " .. (case[2] and "under" or "over") .. " the new max")
+      eq(count("confirmc:"), case[2] and 1 or 0, way .. ": paid only under it")
+      if not case[2] then eq(Sn.Pending(), nil, way .. ": the quote is dropped"); eq(F.Step(100), "check", way .. ": the button checks again") end
+    end
+  end
+  -- the average is under the new max, the dearest unit is over it: dropped as well
+  open(); shown = { item(100) }; book[100] = list({ 2000, 40 }, { 2900, 10 })
+  F.Press(100); answer(100); F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2180, 109000); clock = clock + 5
+  AGB_DB.settings.sniperDefaultPct = 0.5; eq((Sn.BuyPress()), false, "a unit over the new max: not bought"); eq(count("confirmc:"), 0, "nothing paid")
   -- a purchase already sent is counted, whatever the share says since
   open(); shown = { item(100) }; book[100] = list({ 2600, 40 })
   F.Press(100); answer(100); F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 104000); F.Press(100)

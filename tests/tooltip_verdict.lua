@@ -45,6 +45,13 @@ return function(A, eq, fresh, NOW)
   eq(T.VerdictWord({ best = "vendor", runner = "ah", margin = 300 }):find("VENDOR", 1, true) ~= nil, true, "header word vendor")
   eq(T.VerdictWord({ best = "de", runner = "ah", margin = 300 }):find("DISENCHANT", 1, true) ~= nil, true, "header word DE")
   eq(T.VerdictWord({ best = "ah", net = 5 }), nil, "no runner-up, no header word")
+  -- the AH nets under zero after a crash (AGB-730): no runner-up, and the way left is still named
+  r = V.Compute({ market = 50, vendor = 100, deposit = 100, chance = 0.1 })
+  eq(r.options.ah.net < 0 and r.best == "vendor" and r.runner == nil, true, "a crashed AH nets under zero: vendor, no runner-up")
+  eq((T.VerdictWord(r) or ""):find("VENDOR", 1, true) ~= nil, true, "the header still says VENDOR")
+  r = V.Compute({ market = 50, de = 100, canDE = true, deposit = 100, chance = 0.1 })
+  eq((T.VerdictWord(r) or ""):find("DISENCHANT", 1, true) ~= nil, true, "and DISENCHANT when that is the way left")
+  eq(T.VerdictWord(V.Compute({ vendor = 100, chance = 0.5 })), nil, "no AH price at all: nothing compared, no word")
 
   -- ## Tooltip lines: verdict Always on the header, the runner-up on its own Shift line
   local def = T.Defaults()

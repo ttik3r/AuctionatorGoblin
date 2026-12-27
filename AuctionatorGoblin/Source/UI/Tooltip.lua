@@ -769,12 +769,15 @@ end
 function builders.runnerUp(S) return T.RunnerUpText(S.verdict) end
 
 -- The verdict word: "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up or a held-back way, like the runner-up row, except
--- for a bound item (v.bound: the AH is no way, so the one way left is the advice). A kept item (Ledger/Kept.lua,
+-- where the AH is no way, so the one way left is the advice: a bound item (v.bound), or an AH price that nets nothing. A kept item (Ledger/Kept.lua,
 -- v = T.KEPT) or a quest item a quest uses (SellAdvisor.QUEST_KEEP) says "KEEP": no way to sell it is suggested;
 -- a quest item no quest uses that nothing pays for says "DESTROY" (SellAdvisor.DESTROY).
 T.KEPT = { best = "keep", kept = true }
 function T.VerdictWord(v)
-  if not (v and (v.runner or v.ahHeld or v.deHeld or v.kept or v.bound or v.destroy)) then return nil end
+  if not v then return nil end
+  local ah = v.options and v.options.ah
+  local noAH = ah and not ah.eligible -- it nets nothing, or the verdict holds it back
+  if not (v.runner or noAH or v.deHeld or v.ahHeld or v.kept or v.bound or v.destroy) then return nil end
   return VERDICT_WORD[v.best] .. C_END
 end
 

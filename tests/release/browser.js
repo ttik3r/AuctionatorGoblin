@@ -21,7 +21,7 @@ async page => {
   // panel's "Open AGB" tab falls back to PanelTabButtonTemplate. The one warning the stage accepts, and only once the
   // Auction House has been opened.
   const KNOWN_WARN = 'missing template: AuctionHouseFrameDisplayModeTabTemplate';
-  const LEDGER_TABS = ['ledger', 'activity', 'market', 'bags', 'stats'];
+  const LEDGER_TABS = ['ledger', 'activity', 'farming', 'market', 'crates', 'helpers', 'levelup', 'bags', 'stats'];
   const TRADE_TABS = ['ledger', 'activity', 'plan', 'market', 'snipe', 'crafts', 'de', 'vendor', 'crates', 'bags', 'stats'];
   const TOOLS = new Set(['plan', 'snipe', 'crafts', 'de', 'vendor', 'crates']); // pages of the one Goldmaking page
   // slash command -> what the window must show afterwards ({ gold } is the Goldmaking tool)
@@ -63,7 +63,7 @@ local function resolve(spec)
   elseif kind == "trade" then return v.tradeTabs[arg]
   elseif kind == "gear" then return v.gear
   elseif kind == "help" then return v.helpBtn
-  elseif kind == "more" then return v.tradeFlow.more
+  elseif kind == "more" then return (A.Mode.Pro() and v.tradeFlow or v.ledgerFlow).more
   elseif kind == "grip" then return win().grip
   elseif kind == "srow" then return set and set.rows[arg]
   elseif kind == "stab" then local g, t = arg:match("^(.-)/(.*)$"); return set and set.tabRows[g] and set.tabRows[g][t]
@@ -294,7 +294,7 @@ return true`;
         // The window: Reset window (a click), the grip dragged to the top-left (smallest) or the bottom-right (largest).
         const setWindow = async how => {
           if (how === 'default') {
-            if (await openLook()) await must(`text:${labels.reset}`, 'Reset window', true);
+            if (await openLook() && await must('stab:everyday/window', 'open the Window tab', true)) await must(`text:${labels.reset}`, 'Reset window', true);
             const s = await st();
             expect(s.w >= MIN_W && s.h >= MIN_H && s.shown, `Reset window leaves a window of at least ${MIN_W}x${MIN_H} (got ${s.w}x${s.h})`);
           } else {
@@ -320,8 +320,12 @@ return true`;
         const viaClicks = async () => {
           if (!pro) {
             for (const key of LEDGER_TABS) {
-              if (await must('tab:' + key, `click the ${key} tab`)) {
-                await shoot(`tab-${key}`, { page: key, trade: undefined }, s => (s.title && s.title.endsWith(' - ' + labels.tabs[key]) ? [] : [`title is "${s.title}", wanted ... - ${labels.tabs[key]}`]));
+              let ok = (await click('tab:' + key)).ok;
+              if (!ok && (await click('more')).ok) ok = (await click('menu:' + labels.tabs[key])).ok; // folded into More at a narrow window
+              if (!ok) fail(`click the ${key} tab: neither the tab nor More > ${labels.tabs[key]} could be clicked`);
+              else {
+                const want = TOOLS.has(key) ? { page: 'goldmaking', trade: key, gold: key } : { page: key, trade: undefined };
+                await shoot(`tab-${key}`, want, s => (s.title && s.title.endsWith(' - ' + labels.tabs[key]) ? [] : [`title is "${s.title}", wanted ... - ${labels.tabs[key]}`]));
               }
             }
           } else {

@@ -108,16 +108,23 @@ function I.AddDue(db, char, itemID, qty, t)
   table.insert(c.due, { itemID, qty, t })
 end
 
-function I.MailRead(db, char)
+-- shown: the items read, when the inbox holds more mail than the client shows. Only those are dropped then; the rest may
+-- be in the mails not shown yet.
+function I.MailRead(db, char, shown)
   local c = db and db.inv and db.inv[char]
-  if c then c.due = nil end
+  if not (c and c.due) then return end
+  local left
+  for _, d in ipairs(shown and c.due or {}) do
+    if not shown[d[1]] then left = left or {}; left[#left + 1] = d end
+  end
+  c.due = left
 end
 
--- Units of an item on their way to every character.
+-- Units of an item on their way to every character (ignored characters left out, as in SniperPicks.Held).
 function I.Due(db, itemID, now)
   local n = 0
-  for _, c in pairs(db and db.inv or {}) do
-    for _, d in ipairs(c.due or {}) do
+  for char, c in pairs(db and db.inv or {}) do
+    for _, d in ipairs(not A.Query.IsIgnored(char) and c.due or {}) do
       if d[1] == itemID and now - d[3] < I.DUE_DAYS * 86400 then n = n + d[2] end
     end
   end

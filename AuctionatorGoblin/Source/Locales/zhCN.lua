@@ -3753,7 +3753,7 @@ AGB.AddLocale({ "zhCN" }, function(L)
   L["Buy each"] = "购买，每件"
   L["Climb from %d to %s"] = "从 %d 练到 %s"
   L["Craft each"] = "制造，每件"
-  L["DE value at the %s"] = "%s的分解价值"
+  L["DE value at the %s, net"] = "%s的分解价值（净）"
   L["Fill it with any one bundle"] = "用任意一组填充"
   L["From a sealed crate you turned in"] = "来自你上交过的封印箱子"
   L["From guides; turn one in to learn the real amount"] = "来自攻略；上交一个即可得知实际数量"

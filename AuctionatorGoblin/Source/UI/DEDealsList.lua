@@ -47,7 +47,7 @@ function UI.CreateDEDealsList(parent, anchor, bottom)
     onTooltip = function(r, tip)
       tip = S.TipOn(tip)
       tip:Gap()
-      tip:Money(L["DE value at the %s"]:format(AH_LABEL[r.ah] or r.ah), r.de)
+      tip:Money(L["DE value at the %s, net"]:format(AH_LABEL[r.ah] or r.ah), r.de)
       tip:Line(L["Value = material price x sell chance in a day - deposit lost"], "calc", true)
       tip:Heading(L["Materials"])
       for _, m in ipairs(r.mats) do

@@ -3753,7 +3753,7 @@ AGB.AddLocale({ "ruRU" }, function(L)
   L["Buy each"] = "Купить, за шт."
   L["Climb from %d to %s"] = "Прокачка с %d до %s"
   L["Craft each"] = "Создать, за шт."
-  L["DE value at the %s"] = "Цена распыления: %s"
+  L["DE value at the %s, net"] = "Цена распыления: %s, чистыми"
   L["Fill it with any one bundle"] = "Заполните любым одним набором"
   L["From a sealed crate you turned in"] = "Из запечатанного ящика, который вы сдали"
   L["From guides; turn one in to learn the real amount"] = "Из руководств; сдайте один, чтобы узнать точное число"

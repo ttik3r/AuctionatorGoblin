@@ -3753,7 +3753,7 @@ AGB.AddLocale({ "esES", "esMX" }, function(L)
   L["Buy each"] = "Comprarlo, por unidad"
   L["Climb from %d to %s"] = "Subida de %d a %s"
   L["Craft each"] = "Fabricarlo, por unidad"
-  L["DE value at the %s"] = "Valor de desencantar en %s"
+  L["DE value at the %s, net"] = "Valor de desencantar en %s, neto"
   L["Fill it with any one bundle"] = "Rellénala con cualquiera de estos lotes"
   L["From a sealed crate you turned in"] = "De una caja sellada que entregaste"
   L["From guides; turn one in to learn the real amount"] = "De guías; entrega una para saber la cantidad real"

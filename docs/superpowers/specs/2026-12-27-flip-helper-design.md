@@ -13,7 +13,7 @@ A **Flip** tab on the AH panel, in place of its Sniper tab: what to buy, how man
 
 - **List at** = `DealMath.SellPrice(q, true)`, lowered to 1c under the first price level where the units standing before you reach `PriceLevels.WALL_HOURS` of sales. Sales unknown: 1c under the cheapest listing left. A search cut short: never above the last price it showed.
 - **Max price** = the lower of the usual price times the buy share (`Sniper.DefaultPct`) and the list price after the cut less a `MIN_MARGIN` of 10%. A wall that lowers the list price lowers the max with it.
-- **Quantity**: of the cheapest listings at or under the max, the number with the most profit, at most one day of sales less what you hold or bought here in the last day (bought units wait in the mail, unseen), and what the Sniper's budget and per-purchase cap pay for. Sales unknown: one.
+- **Quantity**: of the cheapest listings at or under the max, the number with the most profit, at most one day of sales less what you hold, bought here or with Mass buy in the last day (bought units wait in the mail, unseen) or may still get from a purchase without an answer, and what the Sniper's budget and per-purchase cap pay for. Sales unknown: one.
 - **Deals** ("Worth checking"): `SniperPicks.Shown` and `SniperPicks.Small` (the same walk's deals under the Sniper's profit per unit), judged by the profit of the whole deal. Low-trust deals follow the Sniper's setting.
 - **No deal**: the list says why (`SniperPicks.Blind`): no scan today, none the day before (a low price may be the new price), or nothing cheap enough.
 - **Near max price** and **Not now**: watched and flipped items, and what you checked this session.

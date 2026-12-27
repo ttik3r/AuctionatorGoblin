@@ -59,6 +59,8 @@ M.LIST = {
     note = L["The AGB Shopping List window and its item menu entry.\nOff keeps the list."] },
   { key = "sellguard", group = "around", label = L["Sell protection"],
     note = L["Blocks Post when a vendor pays more.\nAlt-click Post to post anyway."] },
+  { key = "listprice", group = "around", label = L["List price"],
+    note = L["On Auctionator's Selling tab: a price to post at and how long it takes to sell.\nNever posts by itself."] },
   { key = "minimap", group = "around", label = L["Minimap button"],
     note = L["The button on the minimap. /agb still opens the window."] },
   { key = "tooltip", group = "around", label = L["Item tooltip lines"],

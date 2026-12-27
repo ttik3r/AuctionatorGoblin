@@ -44,7 +44,8 @@ function PL.Find(levels, perDay)
   end
 end
 
--- The levels last seen of an item at an AH (ah: see ScanDiff.House): { t, levels }, nil when none are fresh.
+-- The levels last seen of an item at an AH (ah: see ScanDiff.House): { t, levels, last (the dearest price read, when the
+-- AH holds more listings than were read) }, nil when none are fresh.
 function PL.Get(itemID, ah, now)
   local book = books[A.ScanDiff.House(ah)]
   local e = book and book[itemID]
@@ -71,6 +72,8 @@ A.Events.Register("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
   if not (itemID and ah and A.Modules.On("scanspeed")) then return end
   local AS, rows = A.AHSearch, {}
   local ok, n = AS.Call("GetNumCommoditySearchResults", itemID)
+  local okf, full = AS.Call("HasFullCommoditySearchResults", itemID)
+  local cut = okf and full == false or (ok and num(n) or 0) > PL.MAX_ROWS
   for i = 1, math.min(ok and num(n) or 0, PL.MAX_ROWS) do
     local okr, r = AS.Call("GetCommoditySearchResultInfo", itemID, i)
     local unit = okr and type(r) == "table" and num(r.unitPrice)
@@ -79,5 +82,6 @@ A.Events.Register("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
   end
   local house = A.ScanDiff.House(ah)
   books[house] = books[house] or {}
-  books[house][itemID] = { t = time(), levels = PL.Group(rows) }
+  local levels = PL.Group(rows) -- sorts rows
+  books[house][itemID] = { t = time(), levels = levels, last = cut and rows[#rows] and rows[#rows].unit or nil }
 end)

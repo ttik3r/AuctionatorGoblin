@@ -41,7 +41,7 @@ SE.SECTIONS = {
   { key = "selling", label = L["Selling"], icon = "Interface\\Icons\\INV_Misc_Coin_02",
     desc = L["The cards when things sell, undercuts, the sell verdict, vendor and disenchant."],
     tabs = {
-      { key = "ah", label = L["At the Auction House"], cards = { "cards", "ahpanel", "sellguard", "scanspeed" } },
+      { key = "ah", label = L["At the Auction House"], cards = { "cards", "ahpanel", "sellguard", "listprice", "scanspeed" } },
       { key = "verdict", label = L["Sell verdict"], cards = { "verdict", "vendor", "disenchant" } },
     } },
   { key = "mail", label = L["Mail"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
@@ -115,6 +115,7 @@ local CARD_DEFS = {
   cards = { label = L["Auction cards"] },
   ahpanel = { module = "ahpanel" },
   sellguard = { module = "sellguard" },
+  listprice = { module = "listprice" },
   scanspeed = { module = "scanspeed" },
   verdict = { label = L["Sell verdict"] },
   vendor = { module = "vendor" },

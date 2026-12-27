@@ -12262,6 +12262,8 @@ do
     form.itemInfo = { itemID = item.itemID, itemLink = item.hyperlink, location = loc, isCommodity = true }
     form.Price = { GetAmount = function() return aprice end }
     form.Quantity = { GetNumber = function() return 1 end }
+    form.Duration = CreateFrame("Frame", nil, form)
+    form.Duration:SetSize(150, 48); form.Duration:SetPoint("BOTTOMLEFT", apost, "TOPLEFT", -20, 0)
     function form:GetDuration() return 2 end
     AuctionatorSellingFrame = { SaleItemFrame = form }
     tickSeconds(0.5)
@@ -12276,8 +12278,46 @@ do
     aprice = ao and ao.res.breakEven or 1; tickSeconds(0.5)
     check(not (ao and ao:IsShown()), "sell guard: Auctionator paid cover stays at its break-even price")
     A.Cost.SetOverride(A.DB.Get(), { itemID = item.itemID }, nil); A.DB.Get().settings.sellGuardPaid = nil
-    form:Hide(); AuctionatorSellingFrame = nil; tickSeconds(0.5)
-    checkNoErrors("sell guard")
+
+    -- AGB-706: the list price over Auctionator's duration buttons; a click fills the Price box and posts nothing
+    local realQ, realGet = A.DealMath.Quality, A.PriceLevels.Get
+    local lq = { ok = true, age = 0, price = vendor * 20, safe = vendor * 18, current = vendor * 19, sales = 240, listed = 400 }
+    local book = { t = time(), levels = { { unit = vendor * 10, qty = 5 }, { unit = vendor * 15, qty = 200 }, { unit = vendor * 19, qty = 195 } } }
+    A.DealMath.Quality = function() return lq end
+    A.PriceLevels.Get = function() return book end
+    form.UpdateSalesPrice = function(_, p) aprice = p end
+    aprice = vendor * 19; A.Data.Changed(); tickSeconds(0.5)
+    local line = A.UI.ListPriceLine()
+    local want = vendor * 15 - 1
+    check(line and line:IsShown(), "list price: no line on Auctionator's Selling tab")
+    if line and line:IsShown() then
+      check(line.first:GetText():find(A.Util.Coins(want, true), 1, true) and line.first:GetText():find("sells in", 1, true),
+        "list price: the line does not name 1c under the wall and a time: " .. line.first:GetText())
+      check((line.second:GetText() or ""):find("^At your price: about 2%dh"), "list price: no time for the price in the box: " .. tostring(line.second:GetText()))
+      check(line:GetHeight() > 0 and line:GetBottom() >= form.Duration:GetTop() and PG.hit(line:GetCenter()) == line, "list price: the line covers the duration buttons, or a click does not reach it")
+      line:GetScript("OnEnter")(line)
+      check(GameTooltip:IsShown() and GameTooltip:GetOwner() == line, "list price: no tooltip")
+      line:GetScript("OnLeave")(line)
+      local before = posts
+      click(line, "list price line"); tickSeconds(0.5)
+      check(aprice == want and posts == before, "list price: a click did not fill the Price box, or posted")
+      check((line.second:GetText() or "") == "", "list price: a second line at the list price")
+      aprice = vendor * 21; tickSeconds(0.5)
+      check((line.second:GetText() or ""):find("over the usual", 1, true), "list price: no word on a price over the usual one")
+      A.Modules.Set("listprice", false); tickSeconds(0.5)
+      check(not line:IsShown(), "list price: the line stays with its switch off")
+      A.Modules.Set("listprice", true); tickSeconds(0.5)
+      check(line:IsShown(), "list price: the line does not come back")
+      lq.safe, book.levels = 1, {}; A.Data.Changed(); tickSeconds(0.5)
+      check(line.first:GetText():find("A vendor pays more", 1, true), "list price: a price under the vendor's is offered: " .. line.first:GetText())
+      local kept = aprice
+      click(line, "list price line, vendor pays more"); tickSeconds(0.3)
+      check(aprice == kept, "list price: a click fills a price under the vendor's")
+    end
+    A.DealMath.Quality, A.PriceLevels.Get = realQ, realGet
+    form:Hide(); AuctionatorSellingFrame = nil; A.Data.Changed(); tickSeconds(0.5)
+    check(not (line and line:IsShown()), "list price: the line stays after the form is gone")
+    checkNoErrors("sell guard and list price")
   end
 end
 

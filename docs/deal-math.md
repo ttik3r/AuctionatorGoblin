@@ -89,6 +89,9 @@ out"), so an empty list says why it is empty.
   [Poisson process](https://en.wikipedia.org/wiki/Poisson_point_process). Each further unit sells less often
   (`Marginal(k) = Sold(k) − Sold(k − 1)`): your own listings are the
   [market impact](https://en.wikipedia.org/wiki/Market_impact).
+- **Sells in** (`ListPrice.Hours`, the list price on Auctionator's Selling tab): the mean time of the same model,
+  `(a + n + QUEUE_SHARE × (L − a)) / D` days, `a` the units listed cheaper than your price. Only with a `D` from the
+  scans, and not over the usual price (Backtests, below).
 - Your own sell chance `c` (SellChance, at the same horizon) is blended in when it rests on postings of yours
   (`OwnScale`): a market chance `p` becomes `min(1, p × (1 + w × (c / p₁ − 1)))`, `p₁` the market's chance for one
   unit and `w = n / (n + OWN_K)`, `OWN_K = 5`, from your `n` closed postings, sold or not: a
@@ -359,3 +362,20 @@ capped by your own sell chance). The market's chance alone scores 0.164; your ow
 under 0.2 (all sold) where the cap had 24. Weighting by your units sold alone scored 0.149, but gave an item you
 posted 20 times and never sold the market's whole chance.
 The save holds no sales of disenchanting materials, so the DE value itself has no outcomes to check.
+
+**Sells in** (AGB-706; one player's 313 postings on 132 items that sold or expired, with a sales figure from the scans):
+the share sold within the posting's own length, against `1 − e^(−length / time)`.
+
+| `QUEUE_SHARE` | predicted | sold | log-likelihood each |
+| --- | --- | --- | --- |
+| 0.02 | - | 89% | −0.422 |
+| **0.05** | 91% | 89% | −0.408 |
+| 0.1 | - | 89% | −0.463 |
+| 0.2 | - | 89% | −0.614 |
+
+- It is right on average and weak between items: the same 88% for every posting scores −0.354. So the line says "about"
+  and the tooltip says average.
+- Without a sales figure from the scans the model is far too low (40 postings: 13% predicted, 35% sold): no time then.
+- Not tested: prices above the cheapest listings, as nearly all of these postings undercut. There the time adds the
+  units listed cheaper, and new ones that undercut you later can make it longer.
+- The hours a sale took cannot test it: the sale mail has no sale time, so a matched sale is dated at its posting's end.

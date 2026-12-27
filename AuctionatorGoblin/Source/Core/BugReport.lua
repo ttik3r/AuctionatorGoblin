@@ -297,6 +297,12 @@ FACTS.sellguard = function(f)
   f("AH open", onoff(ahOpen()))
   f("Auctionator sell tab", onoff(try(A.History and A.History.CanSell)))
 end
+FACTS.listprice = function(f)
+  module(f, "listprice")
+  f("AH open", onoff(ahOpen()))
+  f("Auctionator sell tab", onoff(try(A.History and A.History.CanSell)))
+  f("Sell speed from scans", onoff(A.Modules.On("scanspeed")))
+end
 FACTS.minimap = function(f, db, s)
   module(f, "minimap")
   f("moved", onoff(type(s.minimap) == "table"))

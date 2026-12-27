@@ -401,6 +401,18 @@ if panel then
       local sale = AuctionatorSellingFrame.SaleItemFrame.itemInfo
       check(sale and sale.itemID == id, "Bags row click did not select the item in the Selling tab")
       check(panel.hint == nil, "Bags row click put a post hint in the ledger's panel header")
+      -- AGB-706: the list price line reads Auctionator's real form, and a click fills its real Price box
+      local form = AuctionatorSellingFrame.SaleItemFrame
+      local line = A.UI.ListPriceLine()
+      if line and line:IsVisible() and not line.r.vendor then
+        form.Price:SetAmount(line.r.list + 100); tickSeconds(0.5)
+        click(line, "list price line"); tickSeconds(0.5)
+        check(form.Price:GetAmount() == line.r.list, "a click on the list price line did not fill Auctionator's Price box")
+        checkNoErrors("list price line")
+        say("addons_smoke: list price line filled Auctionator's Price box")
+      elseif not realRun then
+        check(line and line:IsVisible(), "no list price line for the item on Auctionator's Selling tab")
+      end
     end
   end
 end

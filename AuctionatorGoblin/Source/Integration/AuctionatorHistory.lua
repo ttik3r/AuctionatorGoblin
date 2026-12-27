@@ -723,7 +723,8 @@ function H.SellItem(itemID, bag, slot)
 end
 
 -- Auctionator's Selling tab sale form (AuctionatorSellingFrame.SaleItemFrame) as plain values for the sell guard
--- (UI/SellGuard.lua), read only: { button (its Post button), itemID, link, location, commodity, price (per unit, its
+-- (UI/SellGuard.lua) and the list price (UI/ListPrice.lua), read only: { button (its Post button), durations (the row
+-- of its duration buttons, or nil), itemID, link, location, commodity, price (per unit, its
 -- Price box), qty (its Quantity box), duration (index 1/2/3, nil when unknown) }. nil while the form or its Post
 -- button is hidden, no item is picked, or a field is missing.
 function H.SaleForm()
@@ -733,11 +734,18 @@ function H.SaleForm()
     if not (form:IsVisible() and type(info) == "table" and type(button) == "table" and button:IsVisible()) then return nil end
     local d
     if isFn(form, "GetDuration") then d = form:GetDuration() end
-    return { button = button, itemID = info.itemID, link = info.itemLink, location = info.location,
+    return { button = button, durations = type(form.Duration) == "table" and form.Duration or nil, itemID = info.itemID, link = info.itemLink, location = info.location,
       commodity = info.isCommodity == true, price = form.Price:GetAmount(), qty = form.Quantity:GetNumber(), duration = d }
   end)
   if ok and type(f) == "table" then return f end
   return nil
+end
+
+-- Puts a unit price in the Price box of Auctionator's Selling tab, by its own function (the one a click on one of its
+-- price rows runs). It posts nothing. True when it did.
+function H.SetSalePrice(price)
+  local ok = pcall(function() AuctionatorSellingFrame.SaleItemFrame:UpdateSalesPrice(price) end)
+  return ok
 end
 
 -- Search term of a shopping list entry (the quoted or bare first field), lower case, or nil.

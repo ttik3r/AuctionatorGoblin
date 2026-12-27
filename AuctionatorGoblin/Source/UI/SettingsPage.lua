@@ -1441,6 +1441,7 @@ local function buildSections(add, page)
         function() return st().sellGuardPaid == true end, function(v) st().sellGuardPaid = v and true or nil; A.Data.Changed() end)
       o:note(L["Post also locks when the post pays less than you paid, after the AH cut and deposit: your own cost, else the purchases you still hold, else all your purchases or crafts. No cost known: no lock."])
     end })
+    b:feature("listprice")
     b:feature("scanspeed")
 
     -- The switch shows in both modes (Vendor drives the Bags Vendor column, tooltips and the verdict); the vendor deals

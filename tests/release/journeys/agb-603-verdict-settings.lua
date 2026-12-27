@@ -195,9 +195,9 @@ return {
       P.escape()
       local function ahOf(id) return A.SellAdvisor.ForItem({ itemID = id, link = select(2, C_Item.GetItemInfo(id)), name = C_Item.GetItemInfo(id), held = "bags" }, time()) end
 
-      P.step("Iron Ore sells once in a hundred posts: the deposits of every repost eat the AH price, the tooltip says nothing for it")
+      P.step("Iron Ore sells once in a hundred posts: the deposits of every repost eat the AH price, the tooltip says VENDOR")
       hoverItem(P, IRON)
-      P.expect(verdict(P) == nil, "no AH verdict: the sell chance is far too low", P.tooltip())
+      P.eq(verdict(P), "VENDOR", "the sell chance is far too low for the AH")
       P.expect(ahOf(IRON).options.ah.net < 0, "the AH would lose money")
       P.step("Settings > Selling > Sell verdict: Count relisting for items that rarely sell off")
       if not openCard(P) then return end
@@ -208,7 +208,7 @@ return {
       flip(P, "verdictRelist")
       P.eq(sets().verdictRelist, nil, "on again stores nothing")
       hoverItem(P, IRON)
-      P.expect(verdict(P) == nil, "no AH verdict again", P.tooltip())
+      P.eq(verdict(P), "VENDOR", "Iron Ore says VENDOR again")
 
       P.step("a grey item you never sold says VENDOR with the AH held back")
       hoverItem(P, SCRAPS)

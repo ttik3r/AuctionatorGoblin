@@ -220,6 +220,40 @@ return function(A, eq, fresh, NOW)
   eq(F.View(100).held, 20, "the mail opened: the units count once"); P.Held = function() return 0 end
   clock = clock + 86400; eq(F.View(100).cap, 20, "a day later: another day of sales")
 
+  -- a purchase the AH answers only after the run was replaced by the check of another deal
+  open()
+  shown = { item(100, { perDay = 20 }), item(101) }
+  book[100] = list({ 2600, 20 }, { 5000, 9 }); book[101] = list({ 2600, 5 })
+  F.Press(100); answer(100)
+  F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 52000); F.Press(100)
+  clock = clock + A.Sniper.SENT_TIMEOUT + 1; F.Press(100)
+  eq(F.Press(101), true, "no answer: on to the next deal"); answer(101)
+  eq(F.View(100).cap, 0, "while the purchase may still go through, its units count")
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  eq(F.View(100).cap, 0, "it went through late: they still count"); eq((F.View(100).done or {}).qty, 20, "and the deal says bought")
+  eq(MB.Status().bought, 0, "the new run bought nothing")
+  clock = clock + F.FRESH + 1
+  F.Press(100); answer(100); eq(F.View(100).plan.why, "held", "checked again: the day is bought already")
+
+  -- the same, but the AH refused it: nothing is held
+  open()
+  book[100] = list({ 2600, 20 }, { 5000, 9 }); book[101] = list({ 2600, 5 })
+  F.Press(100); answer(100)
+  F.Press(100); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 52000); F.Press(100)
+  clock = clock + A.Sniper.SENT_TIMEOUT + 1; F.Press(100); F.Press(101); answer(101)
+  eq(F.View(100).cap, 0, "sent, no answer yet: held")
+  A.Events.Dispatch("COMMODITY_PURCHASE_FAILED")
+  clock = clock + F.FRESH + 1
+  eq(F.View(100).cap, 20, "failed late: the whole day again")
+
+  -- what the Mass buy tab bought waits in the same mail
+  open()
+  book[100] = list({ 2600, 20 }, { 5000, 9 })
+  MB.Start({ itemID = 100, qty = 5, max = 3000 }); answer(100)
+  MB.Press(); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 2600, 13000); MB.Press()
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  eq(MB.Status().bought, 5, "Mass buy bought 5"); eq(F.View(100).cap, 15, "Flip counts them")
+
   -- the price went up but is still under the max: the plan it shows can be bought
   open()
   shown = { item(100), item(101) }

@@ -44,15 +44,14 @@ F.FRESH = 600         -- seconds a check stands
 F.FRESH_AWAY = 43200  -- with the AH closed
 
 local results = {} -- [itemID] = { t (time()), m, plan, cap (at the start), done = { qty, spent } }
-local bought = {}  -- [itemID] = { base (held before), qty, t }: what Flip bought this session, for F.DAYS
-local counted = 0  -- units of the run already in it
+local bought = {}  -- [itemID] = { base (held before), qty, t }: what Flip and Mass buy bought this session, for F.DAYS
 local memo
 local callbacks = {}
 
 function F.OnUpdate(fn) callbacks[#callbacks + 1] = fn end
 local function fire(kind) for _, fn in ipairs(callbacks) do pcall(fn, kind) end end
 
-function F.Clear() results, memo, bought, counted = {}, nil, {}, 0 end
+function F.Clear() results, memo, bought = {}, nil, {} end
 
 -- ## The plan -------------------------------------------------------------------------------------------
 
@@ -150,9 +149,10 @@ local function count(itemID, qty, now)
   b.qty, b.t = b.qty + qty, now
 end
 
--- Units a flip may still hold: F.DAYS of sales (one when unknown) less what you have. Returns it and what you have.
+-- Units a flip may still hold: F.DAYS of sales (one when unknown) less what you have, with what a purchase
+-- still without an answer may bring. Returns it and what you have.
 local function capOf(m, now)
-  local held = heldOf(m.itemID, now)
+  local held = heldOf(m.itemID, now) + A.MassBuy.Late(m.itemID)
   local day = m.perDay and m.perDay > 0 and math.max(1, math.floor(m.perDay * F.DAYS + 0.5)) or 1
   return math.min(A.MassBuy.MAX_QTY, math.max(0, day - held)), held
 end
@@ -415,16 +415,21 @@ local function settle(st)
   if plan.qty > 0 then A.MassBuy.Revise(plan.qty, plan.top) else A.MassBuy.Stop() end
 end
 
-A.MassBuy.OnUpdate(function(kind)
+A.MassBuy.OnUpdate(function(kind, purchase)
   local st = A.MassBuy.Status()
+  if kind == "bought" or kind == "late" then count(purchase.itemID, purchase.qty or 0, time()) end
+  if kind == "late" and purchase.run.owner == F.OWNER then
+    local id, r = purchase.itemID, results[purchase.itemID]
+    if r and not runOf(id) then
+      local done = r.done or { qty = 0, spent = 0 }
+      r.t, r.done = time(), { qty = done.qty + (purchase.qty or 0), spent = done.spent + (purchase.totalPrice or 0) }
+    end
+  end
   if st.owner ~= F.OWNER then return end
   local r = results[st.itemID]
-  if kind == "start" then counted = 0
-  elseif kind == "results" then settle(st)
-  elseif kind == "bought" then
-    count(st.itemID, st.bought - counted, time())
-    counted = st.bought
-    if r then r.t, r.done = time(), { qty = st.bought, spent = st.spent } end
+  if kind == "results" then settle(st)
+  elseif kind == "bought" and r then
+    r.t, r.done = time(), { qty = st.bought, spent = st.spent }
   end
   fire(kind)
 end)

@@ -36,7 +36,9 @@
 --                    (Sniper.BuyWarning): a warning only, the quantity is never changed and nothing is blocked
 --   EndText(st)      how the run ended, in words
 --   Busy()           a Mass buy search waits for its answer (Sniper.Step and UndercutScan.Press hold theirs)
---   OnUpdate(fn)     fn(kind) on every change; returns the remover
+--   Late(itemID)     units that sent purchases of replaced runs may still bring
+--   OnUpdate(fn)     fn(kind[, purchase]) on every change; returns the remover. purchase ({ run, itemID, qty, totalPrice }) with
+--                    "bought" (the run's) and "late" (it went through after its run was replaced)
 --   Clear()          forget the run
 local A = AGB
 local L = A.L
@@ -64,7 +66,7 @@ local lastWheel
 local callbacks = {}
 
 local function now() return (GetTime or time)() end
-local function fire(kind) for _, f in ipairs(callbacks) do pcall(f, kind) end end
+local function fire(kind, purchase) for _, f in ipairs(callbacks) do pcall(f, kind, purchase) end end
 local function isMoney(v) return type(v) == "number" and v >= 1 and v == math.floor(v) and v < 1e12 end
 
 function MB.OnUpdate(fn)
@@ -96,6 +98,14 @@ local function owed(r)
   prune()
   local q = 0
   for _, f in ipairs(late) do if f.run == r then q = q + (f.qty or 0) end end
+  return q
+end
+
+-- Units of the item that late purchases of replaced runs may still bring.
+function MB.Late(itemID)
+  prune()
+  local q = 0
+  for _, f in ipairs(late) do if f.run ~= run and f.itemID == itemID then q = q + (f.qty or 0) end end
   return q
 end
 
@@ -205,10 +215,11 @@ local function sync()
   r.note, r.bad = why and L["Not bought: %s"]:format(why) or L["Not bought."], true
 end
 
--- A purchase of the run went through: count it, take its units off the listings, end the run at the target.
+-- A purchase of the run went through: count it, take its units off the listings, end the run at the target. One of a
+-- replaced run is only reported.
 local function credit(f)
   local r = run
-  if not (r and f.run == r) then return end
+  if not r or f.run ~= r then fire("late", f); return end
   local q = f.qty or 0
   r.bought, r.spent = r.bought + q, r.spent + (f.totalPrice or 0)
   if f.kind == "commodity" and r.listings then -- the server sold the cheapest units
@@ -221,7 +232,7 @@ local function credit(f)
   if r.inflight == f then r.inflight = nil end
   if r.bought >= r.target then r.ended = "target" end
   r.note, r.bad = L["Bought %d for %s."]:format(q, A.Util.CoinsShort(f.totalPrice or 0)), nil
-  fire("bought")
+  fire("bought", f)
 end
 
 local function failed(f, why)

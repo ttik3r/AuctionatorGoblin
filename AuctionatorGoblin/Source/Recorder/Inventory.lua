@@ -104,11 +104,12 @@ local function containerApi()
 end
 
 -- Mail attachments of the open inbox: { [itemID] = count }, and versions as R.Count; third, the gold waiting in the
--- inbox in copper (nil when the headers do not read: a closed mailbox, secret values).
+-- inbox in copper (nil when the headers do not read: a closed mailbox, secret values); fourth, whether the inbox holds
+-- more mail than the client shows.
 function R.CountMail()
   local counts, versions = {}, {}
   if not GetInboxNumItems then return counts, versions end
-  local okN, n = pcall(GetInboxNumItems)
+  local okN, n, total = pcall(GetInboxNumItems)
   if not okN or type(n) ~= "number" then return counts, versions end
   local per = ATTACHMENTS_MAX_RECEIVE or 16
   local money = GetInboxHeaderInfo and 0 or nil
@@ -137,7 +138,7 @@ function R.CountMail()
       end
     end
   end
-  return counts, versions, money
+  return counts, versions, money, type(total) == "number" and total > n
 end
 
 -- Value of the current character's holdings into db.worth, at most every WORTH_EVERY seconds. The parts keep the
@@ -172,14 +173,16 @@ function R.ScanBank()
   A.Inventory.Set(A.DB.Get(), A.Util.Char(), "bank", counts, time(), versions, bound)
 end
 
--- opening: the first scan after MAIL_SHOW, when an empty inbox may only be one not loaded yet; the gold keeps its last
--- reading then (MAIL_INBOX_UPDATE confirms an empty inbox).
+-- opening: the first scan after MAIL_SHOW, when an empty inbox may only be one not loaded yet; the gold and what you
+-- bought (Inventory.Due) keep their last reading then (MAIL_INBOX_UPDATE confirms an empty inbox).
 function R.ScanMail(opening)
   if not (A.DB.ready and R.state.mailOpen) then return end
-  local counts, versions, money = R.CountMail()
+  local counts, versions, money, more = R.CountMail()
   local db, char, now = A.DB.Get(), A.Util.Char(), time()
   A.Inventory.Set(db, char, "mail", counts, now, versions)
-  if money and not (opening and money == 0 and next(counts) == nil) and A.Inventory.SetMailGold(db, char, money, now) then
+  local loaded = not (opening and next(counts) == nil)
+  if loaded then A.Inventory.MailRead(db, char, more and counts or nil) end
+  if money and (loaded or money ~= 0) and A.Inventory.SetMailGold(db, char, money, now) then
     A.Data.OtherChanged() -- the Net worth panel and the title bar tooltip read it
   end
   -- A sale matched at the mailbox moves from the items to the mail gold: value the holdings again shortly (a burst

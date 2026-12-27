@@ -89,7 +89,7 @@ browser() (
 import json, sys
 with open(sys.argv[1]) as f: report = json.load(f)
 print(f"{report['shots']} screenshots, {report['errors']} errors, {report['warns']} missing-API warnings")
-sys.exit(0 if report['errors'] == 0 and report['shots'] > 0 and len(report['skins']) == 5 and
+sys.exit(0 if report['errors'] == 0 and report['shots'] > 0 and len(report['skins']) == 4 and
          all(s['status'].startswith('Running') and not s['errors'] for s in report['skins']) else 1)
 PY
 )

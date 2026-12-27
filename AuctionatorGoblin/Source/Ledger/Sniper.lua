@@ -50,14 +50,17 @@
 --                                        wheel up = BuyPress, but its confirm needs WHEEL_PAUSE s with no wheel
 --                                        tick (WheelProgress() = 0..1 of that pause); wheel down buys nothing
 --   SetAgeProvider(fn|nil)               fn(itemID) -> days since Auctionator saw the price; default History.AuctionAge
---   OnUpdate(fn)                         fn(kind, status); returns a function that removes it. kind: "start" (a
+--   OnUpdate(fn)                         fn(kind, status[, purchase]); returns a function that removes it. kind: "start" (a
 --                                        scan began, hits reset), "progress" (a scan step), "throttle", "hits",
 --                                        "stopped", "open", "closed", "purchase", "bought", "rejected",
---                                        "sentTimeout", "lateFailed"
+--                                        "sentTimeout", "lateFailed". purchase ({ itemID, qty, hit }) with
+--                                        "bought", when it is one of ours
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, ah (the resale AH: the AH open when the scan
 --        started, else faction; value, cut, trust and sell chance are all read at it), cut (that AH's cut fraction),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
---        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore }
+--        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore,
+--        live (true: threshold comes from My list or the default share, so a purchase is held to them as they are now),
+--        limit (Mass buy's owner: fn() -> the most a unit may cost now) }
 local A = AGB
 local L = A.L
 local S = {}
@@ -81,7 +84,8 @@ local scan                    -- running scan or nil
 local pending                 -- purchase waiting for a quote / re-check or for its confirm
 local ageProvider
 local lastReject              -- why the last item purchase was dropped: { itemID, reason }
-local sentBid                 -- item purchase sent (PlaceBid) and not yet bought: { itemID, snipe, t }
+local sentBid                 -- item purchase sent (PlaceBid) and not yet bought: { itemID, auctionID, qty, hit, snipe, t }
+local bids = {}               -- [auctionID] = every such purchase with no answer yet
 local lateSent                -- sent commodity purchase no longer pending (timed out, AH closed, module off)
 local lastSentAt              -- now() of the last bid or commodity purchase sent, kept through its answer
 local lastSent                -- the last purchase sent (LastSent), set before the "purchase" it fires
@@ -147,8 +151,8 @@ local function copyStatus()
   return out
 end
 
-local function fire(kind)
-  for _, fn in ipairs(callbacks) do pcall(fn, kind, copyStatus()) end
+local function fire(kind, purchase)
+  for _, fn in ipairs(callbacks) do pcall(fn, kind, copyStatus(), purchase) end
 end
 
 function S.OnUpdate(fn)
@@ -285,6 +289,12 @@ local function thresholdFor(e, value)
   return nil
 end
 
+-- The most a listing may cost by My list or the default share as they are now, or nil when its caller set the price.
+local function limitNow(h)
+  if h.limit then return h.limit() end
+  return h.live and thresholdFor(find(h.itemID) or {}, h.value) or nil
+end
+
 -- Copper below which a listing counts as a hit; nil for an unknown item or one without a market value.
 function S.Threshold(itemID)
   local e = find(itemID)
@@ -322,8 +332,8 @@ local function hitBefore(a, b)
   return (a.auctionID or 0) < (b.auctionID or 0)
 end
 
--- Accepts entries or bare item ids; anything else is dropped.
-local function normalizeQueue(list)
+-- Accepts entries or bare item ids; anything else is dropped. own: the entries are My list's.
+local function normalizeQueue(list, own)
   local queue, seen = {}, {}
   if type(list) ~= "table" then return queue end
   for _, v in ipairs(list) do
@@ -333,8 +343,10 @@ local function normalizeQueue(list)
     if e and not seen[e.itemID] and not A.IgnoredItems.IsID(e.itemID) then
       if e.mode ~= "max" or not isMoney(e.max) then e.mode, e.max = "pct", nil end
       if type(e.pct) ~= "number" or e.pct <= 0 or e.pct > 1 then e.pct = nil end
+      local live = own or isID(v)
       -- a list entry of the same item supplies its own settings when the caller passed a bare id
-      if isID(v) then local own = find(v); if own then e = copyEntry(own) end end
+      if isID(v) then local mine = find(v); if mine then e = copyEntry(mine) end end
+      e.live = live
       e.pct = e.pct or S.DefaultPct()
       seen[e.itemID] = true
       queue[#queue + 1] = e
@@ -354,7 +366,8 @@ function S.Start(list, opts)
   local ok, why = guard()
   if not ok then return false, why end
   local watched
-  if list == nil then
+  local own = list == nil
+  if own then
     list = S.List()
     watched = #list
     if A.SniperPicks then
@@ -363,7 +376,7 @@ function S.Start(list, opts)
       for _, id in ipairs(A.SniperPicks.ScanIDs(skip)) do list[#list + 1] = id end
     end
   end
-  local queue = normalizeQueue(list)
+  local queue = normalizeQueue(list, own)
   if #queue == 0 then return false, "nothing to scan" end
   opts = type(opts) == "table" and opts or {}
   if pending and pending.status ~= "sent" then unstash(pending) end
@@ -502,7 +515,7 @@ local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustC
     threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
     estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
     trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score,
-    seenAt = time() } -- when the scan read it, for the age the detail pane shows
+    live = aw.entry.live, seenAt = time() } -- when the scan read it, for the age the detail pane shows
 end
 
 -- A gear listing's own version (AGB-350, AGB-539): random-suffix gear has a price key per suffix (History.DBKeyForItem),
@@ -528,7 +541,7 @@ local function versionOf(st, aw, link, search)
       local value = ok and type(val) == "table" and val.value
       local thr = type(value) == "number" and value > 0 and thresholdFor(aw.entry, value)
       if thr and thr > 0 then
-        v = { itemID = aw.itemID, vk = A.Versions.Key(key), value = value, threshold = thr } -- an item level's "g:" key: no version
+        v = { itemID = aw.itemID, entry = aw.entry, vk = A.Versions.Key(key), value = value, threshold = thr } -- an item level's "g:" key: no version
         if A.Trust then
           local okT, ctx = pcall(A.Trust.Context, aw.itemID, time(), search, st.ah, key)
           v.trustCtx = okT and ctx or nil
@@ -772,7 +785,8 @@ function S.Buy(hit, qty)
   if type(hit) ~= "table" or not isID(hit.itemID) then return false, L["invalid listing"] end
   local thr = isMoney(hit.threshold) and hit.threshold or nil
   if not thr then return false, L["listing has no Buy at price"] end
-  if not isMoney(hit.unitPrice) or hit.unitPrice > thr then return false, L["price is above the Buy at price"] end
+  thr = math.min(thr, limitNow(hit) or thr)
+  if not isMoney(hit.unitPrice) or hit.unitPrice > thr then return false, L["price is above the Buy at price"], "max" end
   if hit.commodity then
     if pending then return false, L["a purchase is already pending"] end
     local maxQty = isMoney(hit.qty) and hit.qty or 1
@@ -789,7 +803,7 @@ function S.Buy(hit, qty)
     return true, L["waiting for the price"]
   end
   if not (hit.auctionID and isMoney(hit.buyout)) then return false, L["listing has no buyout"] end
-  if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, L["price is above the Buy at price"] end
+  if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, L["price is above the Buy at price"], "max" end
   if pending and pending.kind ~= "item" then return false, L["a purchase is already pending"] end
   local gok, gwhy, gkind = S.CheckBuy(hit.itemID, isMoney(hit.qty) and hit.qty or 1, hit.buyout, false)
   if not gok then return false, gwhy, gkind end
@@ -835,10 +849,14 @@ end
 
 -- A quote (or re-check) of the pending purchase against the threshold and the guards: "confirm", or "refused" with
 -- why (the guard's text, or "price" above the threshold) and offer (true: the new price may be offered to the player).
+-- A quote over a max lowered since the purchase began is refused, never offered: the player asked for less.
 local function assess(p)
+  local each = math.max(p.unitPrice, p.totalPrice / p.qty)
+  local limit = limitNow(p.hit)
+  if limit and limit < p.threshold and each > limit then return "refused", L["price is above the Buy at price"], false, "max" end
   local ok, why, kind = S.CheckBuy(p.itemID, p.qty, p.totalPrice, p.kind == "commodity")
   if not ok then return "refused", why, false, kind end
-  if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then return "refused", "price", true end
+  if each > p.threshold then return "refused", "price", true end
   return "confirm"
 end
 
@@ -928,7 +946,8 @@ function S.Confirm(approved)
     if bok then lastSent = { kind = "item", itemID = p.itemID, auctionID = p.auctionID, qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice } end
     fire("purchase")
     if not bok then unstash(p); return false, L["purchase API unavailable"] end
-    sentBid = { itemID = p.itemID, snipe = p.snipe, t = now() }
+    sentBid = { itemID = p.itemID, auctionID = p.auctionID, qty = p.qty, hit = p.hit, snipe = p.snipe, t = now() }
+    bids[p.auctionID] = sentBid
     lastSentAt = sentBid.t
     return true, L["bid placed"]
   end
@@ -1053,7 +1072,7 @@ function S.BuyPress()
     -- Only a listing that costs too much is skipped; a full bag or unreadable wallet may be temporary.
     local hit, why = p.hit, p.why
     S.CancelPurchase()
-    if hit and (p.block == "afford" or p.block == "cap") then
+    if hit and (p.block == "afford" or p.block == "cap" or p.block == "max") then
       S.Skip(hit)
       return false, L["%s, listing skipped"]:format(why)
     end
@@ -1065,7 +1084,7 @@ function S.BuyPress()
     return false, expired or L["no listing to buy"]
   end
   local bok, bwhy, bkind = S.Buy(top, top.units)
-  if not bok and (bkind == "afford" or bkind == "cap") then
+  if not bok and (bkind == "afford" or bkind == "cap" or bkind == "max") then
     S.Skip(top) -- the price is the listing's: the next press takes the next one
     return false, L["%s, listing skipped"]:format(bwhy), bkind
   end
@@ -1234,7 +1253,7 @@ A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
     pending = nil
   end
   removeHit(function(h) return h.itemID == p.itemID and h.commodity end) -- listings changed: rescan to refresh
-  fire("bought")
+  fire("bought", p)
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_FAILED", function()
@@ -1247,20 +1266,26 @@ end)
 
 -- The server refused a sent bid (AUCTION_HOUSE_SHOW_ERROR: not enough money, already sold, ...): nothing
 -- was bought, so its tag must not go to a manual buy of the item. An error later than SEARCH_TIMEOUT after
--- the bid is not about it.
+-- the bid is not about it. The error does not name the bid and may be about something else: BID_PLACED, which names its
+-- auction, still counts it; ITEM_PURCHASED, which names the item alone, does not.
 A.Events.Register("AUCTION_HOUSE_SHOW_ERROR", function()
   local b = sentBid
   sentBid = nil
-  if b and now() - b.t <= S.SEARCH_TIMEOUT then unstash(b) end
+  if b and now() - b.t <= S.SEARCH_TIMEOUT then unstash(b); b.failed = true end
 end)
 
 A.Events.Register("ITEM_PURCHASED", function(_, itemID)
   if sentBid and sentBid.itemID == itemID then sentBid = nil end
+  for id, b in pairs(bids) do
+    if b.itemID == itemID and not b.failed then bids[id] = nil; fire("bought", b); return end
+  end
 end)
 
 A.Events.Register("BID_PLACED", function(_, auctionID)
   removeHit(function(h) return h.auctionID == auctionID and not h.commodity end)
-  fire("bought")
+  local b = auctionID and bids[auctionID]
+  if b then bids[auctionID] = nil end
+  fire("bought", b)
 end)
 
 -- Turning the module off stops a running scan and drops a pending purchase (nothing is bought after the switch);

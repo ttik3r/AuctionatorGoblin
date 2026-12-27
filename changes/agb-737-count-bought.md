@@ -1,0 +1,7 @@
+---
+section: fixed
+---
+- **Flip tab: what you buy counts until you open the mail (AGB-737).** Units
+  bought with a Sniper row's button count as held at once, and everything you
+  buy stays counted after a reload, so Check price does not plan the same
+  day's stock again. What you sell or use the same day no longer counts.

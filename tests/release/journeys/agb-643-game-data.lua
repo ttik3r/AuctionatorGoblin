@@ -79,7 +79,7 @@ return {
     P.eq(w.rep, 175, "the writ pays 175 reputation")
     P.eq(P.Ids.plain(wrow.cells[colOf(wl, "rep")].fs:GetText() or ""), "~175", "its Rep cell says ~175")
     local tip = P.hover(wrow)
-    P.expect(tip and tip:find("About 175 reputation (from Blizzard's hotfix notes)", 1, true),
+    P.expect(tip and tip:find("Reputation  ~175", 1, true) and tip:find("Reputation is from Blizzard's hotfix notes", 1, true),
       "its tooltip says about 175 reputation, from Blizzard's hotfix notes", tip)
     P.unhover()
   end,

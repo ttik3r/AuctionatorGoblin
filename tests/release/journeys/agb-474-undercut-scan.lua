@@ -1,9 +1,16 @@
 -- The AH panel's Undercut tab (AGB-474): Undercut scan searches the auction house, one search per press for each item,
 -- item level and suffix the player has up, skips the player's own listings and marks each row "Undercut by X . n ahead",
--- "Lowest" or "Not checked"; the header says how many it checked and how long ago. Cancel undercut cancels the auction
+-- "Matched" (others at the same price), "Lowest" or "Not checked"; the header says how many it checked and how long ago. Cancel undercut cancels the auction
 -- undercut by the most, one per press, and never one with a bid.
 
 local function plain(P, s) return P.Ids.plain(s or "") end
+
+-- The Cancel undercut tooltip as one line: the button, the auction, what it is undercut by and the deposit it loses.
+local function cancelTip(P, tip, name, under, lost)
+  local L = P.A.L
+  local want = table.concat({ L["Cancel undercut"], name, L["Undercut by"], under, L["Deposit lost"], lost }, " ")
+  return tip ~= nil and tip:gsub("%s+", " "):find(want, 1, true) ~= nil
+end
 
 return {
   name = "agb-474-undercut-scan",
@@ -134,7 +141,8 @@ return {
       local r = shown[i]
       P.eq(r.kind, w.text .. " · " .. L["%d ahead"]:format(w.ahead), "row " .. i .. " reads undercut and how many are ahead")
     end
-    P.eq(countKind(L["Lowest"]), 2, "the ring at the lowest price and the linen at an equal price read Lowest")
+    P.eq(countKind(L["Lowest"]), 1, "the ring alone at the lowest price reads Lowest")
+    P.eq(countKind(L["Matched: %d more at your price"]:format(50)), 1, "the linen, with 50 of another seller at its price, reads Matched (AGB-659)")
     P.eq(countKind(L["Not checked"]), 0, "every auction is checked")
     P.eq(shown[1].amount, coins(90000), "the amount is the unit price")
     local hdr = plain(P, panel.section.desc:GetText())
@@ -153,8 +161,7 @@ return {
     for _, r in ipairs(panel.undercutRows or {}) do if r.itemID == SWORD then sword = r end end
     P.expect(sword and (sword.depositLost or 0) > 0, "the sword's row knows the deposit a cancel loses")
     tip = P.hover(panel.cancelBtn)
-    P.expect(tip and sword and sword.depositLost and tip:find(L["Cancel %s, undercut by %s. Deposit lost: %s."]:format(A.Market.NameOf(SWORD),
-      coins(37500), coins(sword.depositLost)), 1, true),
+    P.expect(sword and sword.depositLost and cancelTip(P, tip, A.Market.NameOf(SWORD), coins(37500), coins(sword.depositLost)),
       "the button names the auction it would cancel: the sword undercut by the most (the ring with a bid is passed over)", tip)
     P.unhover()
     P.eq(#cancelled, 0, "hovering cancels nothing")

@@ -533,7 +533,7 @@ end
 
 function M.PctText(pct)
   if not pct then return "" end
-  return string.format("%s%.1f%%", pct > 0 and "+" or "", pct)
+  return string.format(math.abs(pct) >= 999.95 and "%s%.0f%%" or "%s%.1f%%", pct > 0 and "+" or "", pct) -- the columns fit "-100.0%"
 end
 
 -- ## Market value ---------------------------------------------------------------

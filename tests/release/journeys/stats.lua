@@ -147,7 +147,7 @@ return {
         end)
       end
       P.hover(linen())
-      P.expect((P.tooltip() or ""):find("Tags: Cloth sales", 1, true), "the Linen Cloth row tooltip shows its new tag")
+      P.expect((P.tooltip() or ""):find("Tags  Cloth sales", 1, true), "the Linen Cloth row tooltip shows its new tag")
       P.unhover()
       section(P, page, "tags")
       P.see("Cloth sales", "the new tag appears in Stats > Tags")
@@ -281,21 +281,27 @@ return {
       P.step("Plan: under a gold the summary shows its silver and copper, and the Over budget line shows whole")
       trading("plan", "Plan")
       local plan = view.pages.goldmaking.planView
-      P.type(plan.box.edit, "97s", { enter = true })
-      P.eq(A.DB.Get().settings.planInvest, 9700, "an Invest of 97s is saved in copper")
-      -- every generated action costs 2g or more: none fits 97s, and the summary says what the cheapest costs
-      P.eq(#plan.result.steps, 0, "no action fits 97s")
-      P.see("Nothing fits 97", "the summary names the amount in silver")
+      -- Free up gold, vendor and craft steps cost nothing or a few copper and always fit (AGB-688): with Disenchant
+      -- alone on, its cheapest action costs more than the 2s 97c typed
+      P.ctrlClick(plan.chips.de)
+      P.type(plan.box.edit, "2s 97c", { enter = true })
+      P.eq(A.DB.Get().settings.planInvest, 297, "an Invest of 2s 97c is saved in copper")
+      P.eq(#plan.result.steps, 0, "no action fits 2s 97c")
+      P.eq(plan.result.cheapest, 313, "the cheapest action costs 3s 13c")
+      local want = A.L["Nothing fits %s. The cheapest action costs %s."]:format(A.Util.CoinsShort(297), A.Util.CoinsShort(313))
+      P.eq(words(plan.summary:GetText()), words(want), "the summary names both amounts in silver and copper")
+      drawn(want, "the summary's amounts")
       P.expect(fits(P, plan.summary), "the summary shows whole")
       P.expect(fits(P, plan.note), "the note beside the summary fits, or has given way")
       drawn(plan.summary:GetText(), "the Plan summary")
       local divider = cell(plan.list, function(a) return a.divider end, "itemName")
       if P.expect(divider, "the Over budget line is on screen") then
-        P.expect(words(divider:GetText()):find("Over budget", 1, true), "the divider says Over budget: " .. words(divider:GetText()))
+        local over = A.L["Over budget · %d more, needs %s or more"]:format(#plan.result.rest, A.Util.CoinsShort(313))
+        P.eq(words(divider:GetText()), words(over), "the divider says Over budget, how many more and what they need")
         P.expect(fits(P, divider), "the Over budget line shows whole")
         drawn(divider:GetText(), "the Over budget line")
       end
-      P.look("plan 97s")
+      P.look("plan 2s 97c")
     end,
   },
   {

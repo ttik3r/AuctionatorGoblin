@@ -11,8 +11,8 @@ the saved variables (`AGB_DB`, `AGB_META`, `AGB_BAK`) and the slash commands are
 and change without notice. The API only reads: no call changes Auctionator Goblin's data. The full reference is
 [docs/api.md](https://github.com/ttik3r/AuctionatorGoblin/blob/main/docs/api.md).
 
-The global was `AHLedger` up to Ledger 0.1.6.1 (AGB-571), `FAL` in 0.1.7 and 0.1.8 (0.1.7 kept `AHLedger` as another <!-- rename-agb: keep -->
-name for the same table; 0.1.8 removed it, AGB-574), and is `AGB` from the rename to Auctionator Goblin (AGB-709), with no <!-- rename-agb: keep -->
+The global was `AHLedger` up to Ledger 0.1.6.1 (AGB-571), `FAL` in 0.1.7 (which kept `AHLedger` as another <!-- rename-agb: keep -->
+name for the same table; 0.2.0 removed it, AGB-574), and is `AGB` from the rename to Auctionator Goblin (AGB-709), with no <!-- rename-agb: keep -->
 alias for `FAL`, so code written for `FAL.API.v1` alone finds nothing. Write `AGB`, and look it up as <!-- rename-agb: keep -->
 `AGB or FAL or AHLedger` so a player still on a Ledger before the rename is served too. <!-- rename-agb: keep -->
 

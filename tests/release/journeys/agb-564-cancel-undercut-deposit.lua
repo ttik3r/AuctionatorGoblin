@@ -4,6 +4,13 @@
 -- left up. Every cancel is still one press.
 
 local function plain(P, s) return P.Ids.plain(s or "") end
+
+-- The Cancel undercut tooltip as one line: the button, the auction, what it is undercut by and the deposit it loses.
+local function cancelTip(P, tip, name, under, lost)
+  local L = P.A.L
+  local want = table.concat({ L["Cancel undercut"], name, L["Undercut by"], under, L["Deposit lost"], lost }, " ")
+  return tip ~= nil and tip:gsub("%s+", " "):find(want, 1, true) ~= nil
+end
 -- the words of an advice line before its first number
 local function lead(text) return text:match("^(.-)%%s") end
 
@@ -120,7 +127,7 @@ return {
     P.expect(not A.UndercutScan.SkipsLeave(), "Cancel undercut does not skip anything by default")
     P.expect(panel.cancelBtn:IsEnabled(), "Cancel undercut is ready")
     tip = P.hover(panel.cancelBtn)
-    P.expect(tip and tip:find(L["Cancel %s, undercut by %s. Deposit lost: %s."]:format(A.Market.NameOf(BOLT), coins(1000), coins(300)), 1, true),
+    P.expect(cancelTip(P, tip, A.Market.NameOf(BOLT), coins(1000), coins(300)),
       "the button names the bolts, the biggest undercut, and the deposit it loses", tip)
     P.expect(tip and tip:find(lead(L["Leave it up: reposting at %s is expected to earn %s more, not over %s of deposits."]), 1, true),
       "and repeats the advice to leave it up", tip)
@@ -174,7 +181,7 @@ return {
     P.eq(itemOf(bolt), A.Market.NameOf(BOLT), "the bolts are still the first row")
     P.eq(detail(bolt), L["Deposit lost %s"]:format(coins(300)) .. " · " .. L["Leave it up"], "and still read Leave it up: the row stays, the button passes over it")
     tip = P.hover(panel.cancelBtn)
-    P.expect(tip and tip:find(L["Cancel %s, undercut by %s. Deposit lost: %s."]:format(A.Market.NameOf(LEATHER), coins(200), coins(400)), 1, true),
+    P.expect(cancelTip(P, tip, A.Market.NameOf(LEATHER), coins(200), coins(400)),
       "the button names the leather, the biggest undercut worth cancelling, with its deposit", tip)
     P.expect(tip and tip:find(lead(L["Cancel & repost at %s: expected %s more than leaving it up, over %s of deposits."]), 1, true),
       "and says Cancel & repost", tip)

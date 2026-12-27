@@ -55,7 +55,7 @@ return {
     P.step("the pin's tooltip names the nearest trainer and offers the waypoint")
     local tip = P.hover(pin)
     P.expect(tip and tip:find("Nearest trainer", 1, true) and tip:find(trainer[2], 1, true), "the tooltip names the trainer", tip)
-    P.expect(tip and tip:find("Click to set a waypoint there.", 1, true), "the tooltip says a click sets a waypoint", tip)
+    P.expect(tip and tip:find("Click set a waypoint there", 1, true), "the tooltip says a click sets a waypoint", tip)
     P.unhover()
 
     P.step("with Polestar loaded, a click sets its arrow on the trainer")

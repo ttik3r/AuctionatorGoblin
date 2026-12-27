@@ -47,6 +47,7 @@ local BAR_H = 30
 local MODES = { { "plan", L["Plan"] }, { "snipe", L["Sniper"] }, { "crafts", L["Crafts"] }, { "de", L["Disenchant"] },
   { "vendor", L["Vendor"] }, { "crates", L["Crates"] } }
 UI.GOLD_MODES = MODES
+local PANE_MIN = 300 -- the height that shows the detail pane's three steps and its button
 local EDITOR_H = 158 -- before the first layout; ArrangeSnipe then sizes it from TOP_SHARE
 local TOP_SHARE = 0.75 -- of the Snipe page's height for the view bar and the Recommended list or My list editor
 local CALIB_H = 14
@@ -1175,14 +1176,54 @@ function UI.CreateSniperPage(parent, ctx)
     return Q.Sort(rows, flist.sortKey, flist.sortAsc), hidden, data.count
   end
 
-  -- The detail pane (AGB-451): a click on a scan listing, a Recommended deal or a Flips row selects it and the pane on the
-  -- right says why it is there (Ledger/SniperDetail.lua). It narrows the lists, which drop their optional columns for
+  -- The detail pane (AGB-451, AGB-712): a click on a scan listing, a Recommended deal or a Flips row selects it and the
+  -- pane on the right says what to do about it and why (Ledger/SniperDetail.lua). Its button walks the item's plan as the AH
+  -- panel's Flip tab does, one step a press (Flip.Press: check the price, buy, confirm); a gear version with a price of its
+  -- own, which that never buys, is bought as its row's Buy button buys it. It narrows the lists, which drop their optional columns for
   -- it. Clicking the selected row, the x or leaving the view closes it; Market graph opens the item peek. One
   -- selection at a time: { kind = "hit" | "pick" | "flip", itemID, auctionID (hit), key and dir (flip) }.
-  local detail = UI.CreateSniperDetail(sn, {
+  local F, T = A.Flip, A.FlipText
+  local paneMsg -- the last press's refusal
+  local function paneButton(m)
+    local v, row, id = m.view, m.row, m.itemID
+    if row.dbKey then
+      if pendingFor(row) then return buyLabel(row), buyEnabled(row) end
+      if not Sn.Ready() then return T.Button(nil, nil, false) end
+      if v.kind ~= "buy" and v.kind ~= "check" then return "" end
+      return L["Buy %d for %s"]:format(row.qty, U.CoinsShort(row.buyout or row.unitPrice)), buyEnabled(row)
+    end
+    local step, info = F.Step(id, true)
+    local text, on = T.Button(step, info, Sn.Ready())
+    local note, bad = paneMsg or v.note, paneMsg ~= nil or v.bad
+    local days = (step == "buy" or step == "confirm") and info and UI.BuyDaysText(info.days)
+    if days then note, bad = days, true end
+    if v.done or (step == "confirm" and not bad) then note = nil end -- the button says it
+    return text, on, note, bad
+  end
+  local function panePress(m)
+    if m.row.dbKey then return page:BuyClick(m.row) end
+    local ok, why, info = F.Press(m.itemID, true)
+    paneMsg = nil
+    if why == "ask" then page:Ask(info)
+    elseif not ok and type(why) == "string" and why ~= F.View(m.itemID).note then paneMsg = why end
+    page:RefreshDetail(true)
+  end
+  local detail
+  detail = UI.CreateSniperDetail(sn, {
+    button = paneButton,
+    onPress = panePress,
+    onTick = function(m)
+      local text, on = "", false
+      if m.plan then text, on = paneButton(m) end
+      page:RefreshDetail(m.plan and (text ~= detail.press:GetText() or (on == true) ~= detail.press:IsEnabled()))
+    end,
     onClose = function() page:Select() end,
     onItem = function(itemID) UI.PeekItem(itemID) end })
   page.detail = detail
+  F.OnUpdate(function(kind)
+    if kind == "start" or kind == "bought" then paneMsg = nil end
+    if detail.frame:IsVisible() then page:RefreshDetail(true) end
+  end)
   local PANE_GAP = 6
   local function sameRow(sel, r)
     if sel.itemID ~= r.itemID then return false end
@@ -1199,6 +1240,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- Select a row (the same row again, or no row: close the pane); force keeps it open.
   function page:Select(kind, r, force)
     local was = self.sel
+    paneMsg = nil
     self.focus = nil -- the highlight a Plan jump left gives way to the player's own selection
     if r and not (force or not self:IsSelected(kind, r)) then r = nil end
     self.sel = r and { kind = kind, itemID = r.itemID, auctionID = r.auctionID, key = r.key, dir = r.dir } or nil
@@ -1208,21 +1250,21 @@ function UI.CreateSniperPage(parent, ctx)
     end
   end
 
-  -- Where the pane sits and how much room the lists give it. A Recommended or Flips row's pane runs the page's height
-  -- under the view chips and narrows both lists (the Recommended or Flips list in the top area, the results below). A
-  -- scan listing's pane sits beside the results alone, from under the calibration strip down: the top area (My list's
-  -- add row and editor, whose columns cannot give way) keeps its width. Width: at most 42% of the page and 280 px
-  -- grown with the text size.
+  -- Where the pane sits and how much room the lists give it. It runs the page's height under the view chips and narrows
+  -- both lists (the Recommended or Flips list in the top area, the results below). On My list it sits beside the results
+  -- alone, from under the calibration strip down: the add row and the editor, whose columns cannot give way, keep their
+  -- width, and the editor gives up rows instead (ArrangeSnipe). Width: at most 42% of the page and 280 px grown with the
+  -- text size.
+  local function paneScale() return math.max(1, math.ceil(select(2, S.Fonts.normal:GetFont()) or 12) / 12) end
   function page:ArrangePane()
     local W = sn:GetWidth() or 0
     local sel = self.sel
     local on = sel ~= nil and detail.frame:IsShown() and W > 0
     local dx, topDX, full = 0, 0, false
     if on then
-      local k = math.max(1, math.ceil(select(2, S.Fonts.normal:GetFont()) or 12) / 12)
-      local pw = math.min(math.floor(W * 0.42), math.ceil(280 * k))
+      local pw = math.min(math.floor(W * 0.42), math.ceil(280 * paneScale()))
       dx = pw + PANE_GAP
-      full = sel.kind ~= "hit"
+      full = curView() ~= "list"
       topDX = full and dx or 0
       detail.frame:ClearAllPoints()
       if full then detail.frame:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", 0, -6)
@@ -1230,6 +1272,7 @@ function UI.CreateSniperPage(parent, ctx)
       detail.frame:SetPoint("BOTTOMRIGHT", sn, "BOTTOMRIGHT", 0, 0)
       detail.frame:SetWidth(pw)
     end
+    self.paneView = curView()
     if dx == self.paneDX and topDX == self.paneTopDX then return end
     self.paneDX, self.paneTopDX = dx, topDX
     slot:ClearAllPoints()
@@ -1241,34 +1284,41 @@ function UI.CreateSniperPage(parent, ctx)
   end
 
   -- Show, refresh or close the pane for the selection: the row is found again in its list (a listing that was bought,
-  -- a deal that left Recommended or a view that is not showing closes it). Called after each list refresh.
-  function page:RefreshDetail()
+  -- a deal that left Recommended or a view that is not showing closes it; a listing bought from the pane stays, to say
+  -- what was bought and what to list it at). Called after each list refresh; force: also when the row is the same.
+  function page:RefreshDetail(force)
     local sel, row = self.sel, nil
     if sel then
       local v = curView()
       if (sel.kind == "pick" and v ~= "picks") or (sel.kind == "flip" and v ~= "flips") then sel = nil
-      else row = selected(sel) end
+      else
+        row = selected(sel)
+        local last = self.detailRow
+        if not row and sel.kind == "hit" and last and sameRow(sel, last) and not last.dbKey
+          and (F.Step(sel.itemID, true) == "sent" or F.View(sel.itemID).done) then row = last end
+      end
     end
     if not row then
       self.sel = nil
       if detail.frame:IsShown() then
         detail:Hide()
-        self:ArrangePane()
+        self:ArrangeSnipe()
       end
       return
     end
     local now = time()
     local stamp = row == self.detailRow and math.floor(now / 30) == self.detailBucket
-    if stamp and detail.frame:IsShown() then return end
+    if stamp and not force and detail.frame:IsShown() and self.paneView == curView() then return end
     self.detailRow, self.detailBucket = row, math.floor(now / 30)
-    detail.frame:Show() -- ArrangePane reads it; Show lays the lines out
-    self:ArrangePane()
+    detail.frame:Show() -- ArrangeSnipe reads it; Show lays the lines out
+    self:ArrangeSnipe()
     detail:Show(A.SniperDetail.Build(sel.kind, row, now), row.itemName)
   end
 
   -- Snipe mode fits its height and width: the item box gives up width (down to 140 px) so the add message
   -- keeps 160 px; the view bar and the editor (or the Recommended list in its place) take TOP_SHARE of the
-  -- height, giving up rows (down to two) so the results keep their header and three rows.
+  -- height, giving up rows (down to two) so the results keep their header and three rows, and an open pane on My list
+  -- its plan (PANE_MIN).
   function page:ArrangeSnipe()
     local W, Hgt = sn:GetWidth() or 0, sn:GetHeight() or 0
     if W <= 0 or Hgt <= 0 then return end
@@ -1279,6 +1329,9 @@ function UI.CreateSniperPage(parent, ctx)
     local resultsMin = rlist.headerH + 3 * rlist.rowH + 8
     local editorMin = elist.headerH + 2 * elist.rowH + 8
     local h = math.max(editorMin, math.min(math.floor(Hgt * TOP_SHARE) - top, Hgt - others - resultsMin))
+    if self.sel and detail.frame:IsShown() and curView() == "list" then
+      h = math.max(editorMin, math.min(h, Hgt - others - math.ceil(PANE_MIN * paneScale())))
+    end
     elist.frame:SetHeight(h)
     slot:SetHeight(26 + 6 + h)
     self:ArrangePane()

@@ -1,7 +1,8 @@
 -- The detail pane beside the Sniper lists (AGB-451): select a scan listing, a Recommended deal or a Flips row and it
--- shows why the row is there. The lines are the model of Ledger/SniperDetail.lua (lowest listing, normal value,
--- after the cut, profit, price age, and the trust score with each check coloured by whether it passed); nothing here
--- computes a price. The pane scrolls when the lines do not fit, so a small window or a large text size loses nothing.
+-- says what to do about it: a verdict, three steps (buy, list, profit; each says on hover how its numbers were made), the
+-- deposit, then the facts (lowest listing, normal value, price age) and the trust score with each check coloured by
+-- whether it passed. One button at the bottom takes the next step of buying it. All of it is the model of
+-- Ledger/SniperDetail.lua; nothing here computes a price. The lines scroll when they do not fit, the button stays.
 local A = AGB
 local L = A.L
 local UI = A.UI
@@ -15,6 +16,8 @@ local GAP = 6
 local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12) end
 
 -- check.status -> colour: passed, did not pass, did not pass badly, no data
+local TONE_COLOR = { good = "green", check = "gold", wait = "orange", skip = "muted" }
+local TRUST_COLOR = { high = "green", medium = "gold", low = "red" }
 local STATUS_COLOR = { ok = "green", warn = "orange", bad = "red", unknown = "dim" }
 
 -- One check of a trust score as the panes list it: its points ("+10  ", "-15  ", none at 0) then its reason, in the
@@ -24,10 +27,12 @@ function UI.TrustCheckText(c)
   return S.Color(pts .. c.text, STATUS_COLOR[c.status] or "muted")
 end
 
--- parent: the Sniper frame the pane sits on; opts.onClose(): the x button; opts.onItem(itemID): Market graph.
+-- parent: the Sniper frame the pane sits on; opts.onClose(): the x button; opts.onItem(itemID): Market graph;
+-- opts.button(model): the button's text ("": none), whether it takes a press, a note over it and whether that is bad;
+-- opts.onPress(model): its press; opts.onTick(model): once a second (listings and quotes age with no event).
 -- Returns { frame, Show(model, name), Hide(), Layout(), Key() }.
 function UI.CreateSniperDetail(parent, opts)
-  local d = { facts = {}, checks = {} }
+  local d = { facts = {}, checks = {}, steps = {} }
   local f = S.Panel(parent, { role = "main" })
   f:Hide()
   d.frame = f
@@ -52,6 +57,42 @@ function UI.CreateSniperDetail(parent, opts)
   d.scroll:SetScript("OnMouseWheel", function(_, delta) wheel(delta) end)
   f:EnableMouseWheel(true)
   f:SetScript("OnMouseWheel", function(_, delta) wheel(delta) end)
+
+  d.verdict = S.Text(d.content, S.FONT_NORMAL, "LEFT", C.text)
+  d.when = S.Text(d.content, S.FONT_SMALL, "LEFT", C.muted)
+  for i = 1, 3 do
+    local s = S.Panel(d.content, { role = "side" })
+    if i == 3 then -- the profit: what it is all for
+      s.tint = s:CreateTexture(nil, "BACKGROUND", nil, 2)
+      s.tint:SetAllPoints()
+      S.SetColor(s.tint, C.green, 0.12)
+    end
+    s.num = S.Text(s, S.FONT_NORMAL, "CENTER", C.gold)
+    s.num:SetText(tostring(i))
+    s.amount = S.Text(s, S.FONT_NORMAL, "RIGHT", C.text)
+    s.label = S.Text(s, S.FONT_SMALL, "LEFT", C.text)
+    s.sub = S.Text(s, S.FONT_SMALL, "LEFT", C.muted)
+    s.extra = S.Text(s, S.FONT_SMALL, "LEFT", C.muted)
+    for _, fs in ipairs({ s.label, s.sub, s.extra }) do fs:SetWordWrap(true) end
+    s:EnableMouse(true)
+    s:SetScript("OnEnter", function(self)
+      local v = d.model and d.model.view
+      local tip = v and S.Tip(self, "ANCHOR_LEFT")
+      if tip then tip:Help(A.FlipText.Explain(v, i)):Show() end
+    end)
+    s:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    d.steps[i] = s
+  end
+  d.deposit = S.Text(d.content, S.FONT_SMALL, "LEFT", C.text)
+  d.depositHint = S.Text(d.content, S.FONT_SMALL, "LEFT", C.muted)
+  d.depositHint:SetText(L["Back when it sells, lost if it expires"])
+  d.sells = S.Text(d.content, S.FONT_SMALL, "LEFT", C.muted)
+  d.planLines = { d.verdict, d.when, d.deposit, d.depositHint, d.sells }
+  for _, fs in ipairs(d.planLines) do fs:SetWordWrap(true) end
+
+  d.press = S.ActionButton(f, "", 100, nil, function() if d.model and opts.onPress then opts.onPress(d.model) end end)
+  d.pressNote = S.Text(f, S.FONT_SMALL, "LEFT", C.text)
+  d.pressNote:SetWordWrap(true)
 
   d.trustHead = S.Text(d.content, S.FONT_NORMAL, "LEFT", C.text)
   d.trustHead:SetWordWrap(true)
@@ -86,6 +127,29 @@ function UI.CreateSniperDetail(parent, opts)
       r.value:SetText(fact.text)
     end
     self.nFacts = #model.facts
+    local p = model.plan
+    if p then
+      local trust = model.trust
+      self.verdict:SetText(S.Color(p.verdict, TONE_COLOR[p.tone])
+        .. (p.trust and p.confident and S.Color(", " .. p.trust, TRUST_COLOR[trust.level]) or ""))
+      self.when:SetText(p.when or "")
+      for i, step in ipairs(p.steps) do
+        local s = self.steps[i]
+        s.label:SetText(step.title)
+        s.sub:SetText(step.sub)
+        s.extra:SetText(step.extra or "")
+        s.amount:SetText(step.tone == "money" and S.Money(math.floor(step.amount + 0.5)) or step.tone == "profit" and S.Signed(math.floor(step.amount + 0.5))
+          or step.tone == "unknown" and S.Color("?", "muted") or "")
+      end
+      self.deposit:SetText(p.deposit .. ": " .. (p.copper and S.Money(p.copper) or "?"))
+      self.sells:SetText(p.sells)
+    end
+    local text, on, note, bad
+    if p and opts.button then text, on, note, bad = opts.button(model) end
+    self.press:SetLabel(text or "")
+    self.press:SetEnabled(on == true)
+    self.press:SetShown((text or "") ~= "")
+    self.pressNote:SetText(note and S.Color(note, bad and "red" or "text") or "")
     local t = model.trust
     if t then
       self.trustHead:SetText(S.Color(L["Trust: %s (%d/100)"]:format(t.label, t.score), t.color))
@@ -125,6 +189,7 @@ function UI.CreateSniperDetail(parent, opts)
     self.title:SetHeight(headH)
     local y = 8 + headH + 6
     -- a pet or other key that is no item has no peek to open
+    local plan = self.model.plan ~= nil
     self.item:SetShown(self.model.itemID ~= nil)
     if self.model.itemID then
       self.item:ClearAllPoints()
@@ -135,13 +200,28 @@ function UI.CreateSniperDetail(parent, opts)
     self.rule:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
     self.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -y)
     y = y + 6
+    local foot = 6
+    if self.press:IsShown() then
+      self.press:ClearAllPoints()
+      self.press:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 8)
+      self.press:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 8)
+      foot = 8 + math.ceil(self.press:GetHeight() or 24) + 6
+    end
+    local noted = (self.pressNote:GetText() or "") ~= ""
+    self.pressNote:SetShown(noted)
+    if noted then
+      self.pressNote:ClearAllPoints()
+      self.pressNote:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, foot)
+      self.pressNote:SetWidth(W - 2 * PAD)
+      foot = foot + math.ceil(self.pressNote:GetStringHeight() or fh("small")) + 6
+    end
     local sc = self.scroll
     sc:ClearAllPoints()
     sc:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
-    sc:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD - 6, 6)
+    sc:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD - 6, foot)
     local cw = math.max(60, W - 2 * PAD - 6)
     self.content:SetWidth(cw)
-    -- lines: each fact is its label over its value, then the trust and its checks, then the note
+    -- lines: the plan, each fact as its label over its value, the trust and its checks, the note
     local cy = 0
     local function place(fs, extra)
       fs:ClearAllPoints()
@@ -150,6 +230,44 @@ function UI.CreateSniperDetail(parent, opts)
       local h = math.max(fh("small"), math.ceil(fs:GetStringHeight() or 0))
       fs:SetHeight(h)
       cy = cy + h + (extra or 0)
+    end
+    for _, fs in ipairs(self.planLines) do fs:SetShown(plan and (fs:GetText() or "") ~= "") end
+    for _, s in ipairs(self.steps) do s:SetShown(plan) end
+    if plan then
+      place(self.verdict, 1)
+      if self.when:IsShown() then place(self.when) end
+      cy = cy + 4
+      for _, s in ipairs(self.steps) do
+        s:ClearAllPoints()
+        s:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -cy)
+        s:SetWidth(cw)
+        s.amount:ClearAllPoints()
+        s.amount:SetPoint("TOPRIGHT", s, "TOPRIGHT", -6, -5)
+        local numW = fh("normal") + 2
+        s.num:ClearAllPoints()
+        s.num:SetPoint("TOPLEFT", s, "TOPLEFT", 4, -5)
+        s.num:SetWidth(numW)
+        local x, sy = 4 + numW + 5, 5
+        local amount = (s.amount:GetText() or "") ~= "" and math.ceil(s.amount:GetStringWidth() or 0) + 6 or 0
+        for _, fs in ipairs({ s.label, s.sub, s.extra }) do
+          local on = (fs:GetText() or "") ~= ""
+          fs:SetShown(on)
+          if on then
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", s, "TOPLEFT", x, -sy)
+            fs:SetWidth(cw - x - 6 - (fs == s.label and amount or 0))
+            local h = math.max(fh("small"), math.ceil(fs:GetStringHeight() or 0))
+            fs:SetHeight(h)
+            sy = sy + math.max(h, fs == s.label and amount > 0 and fh("normal") + 2 or 0) + 2
+          end
+        end
+        s:SetHeight(sy + 3)
+        cy = cy + sy + 3 + 3
+      end
+      cy = cy + 3
+      place(self.deposit)
+      place(self.depositHint, 3)
+      place(self.sells, GAP + 4)
     end
     for i, r in ipairs(self.facts) do
       local on = i <= self.nFacts
@@ -173,6 +291,13 @@ function UI.CreateSniperDetail(parent, opts)
     sync()
   end
 
+  local since = 0
+  f:SetScript("OnUpdate", function(_, dt)
+    since = since + dt
+    if since < 1 then return end
+    since = 0
+    if d.model and opts.onTick then opts.onTick(d.model) end
+  end)
   f:SetScript("OnSizeChanged", function() d:Layout() end)
   S.OnRelayout(function() if f:IsVisible() then d:Layout() end end)
   return d

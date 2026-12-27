@@ -41,7 +41,7 @@ return {
     end
     if P.expect(head ~= nil, "the deals are grouped") then
       local n = 0
-      local function rows() local c = 0; for _, r in ipairs(pane.rows) do if r:IsVisible() and r.d and r.d.itemID then c = c + 1 end end return c end
+      local function rows() local c = 0; for _, r in ipairs(pane.rows) do if r:IsVisible() and r.d and r.d.itemID and r.d.view.kind == head.d.group then c = c + 1 end end return c end
       n = rows()
       P.click(head)
       P.expect(rows() ~= n, "a click on a group folds it")

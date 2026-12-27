@@ -1,6 +1,6 @@
 -- The Sniper's detail pane (AGB-451): a click on a scan listing, a Recommended deal or a Flips row opens a pane with the
--- lowest listing, the normal value, the value after the cut, the profit and margin, the price age and every trust
--- check coloured by its status. The scan and Recommended tables also get Margin and Age columns. Nothing in the pane
+-- lowest listing, the normal value, the price age and every trust check coloured by its status; the value after the cut
+-- and the profit too when there is no plan to hold them (AGB-712). The scan and Recommended tables also get Margin and Age columns. Nothing in the pane
 -- buys: it is a read of why the row is there.
 local LINEN, DIP = 2589, 7077
 
@@ -109,12 +109,15 @@ return {
     label, text = fact(P, dp.detail, "value")
     P.expect(label and label:find("recent median", 1, true), "the normal value says it is a recent median", label)
     P.eq(text, plain(P, U.CoinsShort(h.value)), "the normal value is the row's value")
-    label, text = fact(P, dp.detail, "cut")
-    P.expect(label and label:find("%d+%% AH cut"), "the value after the AH cut names the cut", label)
-    P.eq(text, plain(P, U.CoinsShort(A.Market.AfterCut(h.value, nil, h.cut or Sn.Cut()))), "the value after the cut")
-    label, text = fact(P, dp.detail, "profit")
-    P.expect(text and text:find(plain(P, U.CoinsShort(h.estProfitUnit)), 1, true) and text:find(string.format("%+.0f%%", h.estProfitUnit / h.unitPrice * 100), 1, true),
-      "the profit shows the amount a unit and the margin", text)
+    if dp.detail.model.plan then P.see(A.L["Profit"], "the plan says the profit")
+    else
+      label, text = fact(P, dp.detail, "cut")
+      P.expect(label and label:find("%d+%% AH cut"), "the value after the AH cut names the cut", label)
+      P.eq(text, plain(P, U.CoinsShort(A.Market.AfterCut(h.value, nil, h.cut or Sn.Cut()))), "the value after the cut")
+      label, text = fact(P, dp.detail, "profit")
+      P.expect(text and text:find(plain(P, U.CoinsShort(h.estProfitUnit)), 1, true) and text:find(string.format("%+.0f%%", h.estProfitUnit / h.unitPrice * 100), 1, true),
+        "the profit shows the amount a unit and the margin", text)
+    end
     label, text = fact(P, dp.detail, "age")
     P.expect(text and text:find("^" .. A.L["Scanned %s"]:match("^(%S+)")), "the price age says when it was scanned", text)
     P.expect(plain(P, dp.detail.trustHead:GetText()):find(A.Trust.LEVELS[h.trust.level].label, 1, true)
@@ -157,11 +160,11 @@ return {
       local lbl, txt = fact(P, dp.detail, "lowest")
       P.eq(lbl, A.L["Lowest listing"], "the Recommended pane starts with the lowest listing")
       P.eq(txt, plain(P, U.CoinsShort(pick.current)), "it is the price now")
-      lbl, txt = fact(P, dp.detail, "cut")
-      P.expect(lbl and lbl:find("AH cut", 1, true), "the safe price is shown net of the AH cut", lbl)
-      P.eq(txt, plain(P, U.CoinsShort(A.Market.AfterCut(pick.safe, nil, Sn.Cut()))), "the safe price after the cut")
-      lbl, txt = fact(P, dp.detail, "profit")
-      P.expect(txt and txt:find(string.format("%+.0f%%", pick.profit / pick.current * 100), 1, true), "the profit carries the margin", txt)
+      local plan = dp.detail.model.plan
+      if P.expect(plan, "the deal has a plan") then
+        P.expect(plain(P, dp.detail.verdict:GetText()):find(A.L["Worth checking"], 1, true), "it says to check the price first", plain(P, dp.detail.verdict:GetText()))
+        P.eq(plain(P, dp.detail.steps[3].label:GetText()), A.L["Profit on one"], "without a check, the profit is for one")
+      end
       P.expect(dp.detail.model.trust and #dp.detail.model.trust.checks > 0, "the deal gets a trust read for the selected row")
       checksListed(P, A, dp.detail, "recommended deal")
       P.look("Sniper Recommended with its detail pane", { P.window() })

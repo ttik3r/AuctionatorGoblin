@@ -5304,7 +5304,11 @@ do
         pt = visibleTexts()
         check(pt:find("Lowest listing", 1, true) and pt:find("Price age", 1, true) == nil and pt:find("Trust:", 1, true), "Deals: the pane lines are missing: " .. pt)
         check(pt:find(string.format("(%d/100)", pick.trust.score), 1, true), "Deals: the pane should show the same trust score as the list: " .. pt)
-        check(pt:find("Market value", 1, true) and pt:find("Safe price net of the", 1, true), "Deals: the pane should name the usual and the safe price")
+        check(pt:find("Market value", 1, true), "Deals: the pane should name the usual price")
+        if dp.detail.model.plan then
+          for i, s in ipairs(dp.detail.steps) do check(s:IsShown() and (s.label:GetText() or "") ~= "", "Deals: step " .. i .. " of the plan is missing: " .. pt) end
+          check(pt:find("List at", 1, true) and pt:find("Deposit for 24h", 1, true), "Deals: the plan lacks the list price or the deposit: " .. pt)
+        else check(pt:find("Safe price net of the", 1, true), "Deals: without a plan the pane should name the safe price") end
         click(dp.listChip, "My list"); tickSeconds(0.2)
         check(not dp.detail.frame:IsShown(), "switching view should close a Deals row's pane")
         click(dp.picksChip, "Deals"); tickSeconds(0.2)
@@ -5597,7 +5601,17 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
       "the pane should narrow the results, not cover them")
     check(dp.detail.frame:GetRight() <= dp.snipe:GetRight() + 1 and dp.detail.frame:GetLeft() >= dp.snipe:GetLeft(), "the pane should sit inside the Sniper page")
     local pt = visibleTexts()
-    for _, label in ipairs({ "Lowest listing", "Market value (recent median)", "Net of the", "Profit", "Price age" }) do
+    local plan = dp.detail.model.plan
+    if plan then
+      for i, s in ipairs(dp.detail.steps) do
+        check(s:IsShown() and s.label:GetText() == plan.steps[i].title and s.sub:GetText() == plan.steps[i].sub, "detail pane: step " .. i .. " is missing")
+        s:GetScript("OnEnter")(s); checkNoErrors("sniper plan step " .. i)
+        check(GameTooltip:IsShown() and #(GameTooltip._lines or {}) > 1, "detail pane: step " .. i .. " has no tooltip")
+        s:GetScript("OnLeave")(s)
+      end
+      check(dp.detail.press:IsShown(), "detail pane: the plan has no button")
+    end
+    for _, label in ipairs({ "Lowest listing", "Market value (recent median)", plan and "Deposit for 24h" or "Net of the", "Profit", "Price age" }) do
       check(pt:find(label, 1, true), "detail pane: line missing: " .. label)
     end
     check(pt:find("Scanned now", 1, true) or pt:find("Scanned 0", 1, true) or pt:find("Scanned", 1, true), "detail pane: the price age is missing")

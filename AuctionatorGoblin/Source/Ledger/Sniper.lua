@@ -57,7 +57,10 @@
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, ah (the resale AH: the AH open when the scan
 --        started, else faction; value, cut, trust and sell chance are all read at it), cut (that AH's cut fraction),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
---        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore }
+--        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore, seenAt (time() of the search),
+--        dbKey (gear listing judged by its own version's price: that version's key), book (else: the listings of other
+--        sellers that search showed, { unit, qty, buyout, auctionID } cheapest first, .full = false when there are more;
+--        shared by the item's hits) }
 local A = AGB
 local L = A.L
 local S = {}
@@ -285,6 +288,14 @@ local function thresholdFor(e, value)
   return nil
 end
 
+-- The player's own Buy at for an item: a share of its value, or a price; both nil when it is not on My list.
+function S.BuyAt(itemID)
+  local e = find(itemID)
+  if not e then return nil, nil end
+  if e.mode == "max" and isMoney(e.max) then return nil, e.max end
+  return e.pct or S.DefaultPct(), nil
+end
+
 -- Copper below which a listing counts as a hit; nil for an unknown item or one without a market value.
 function S.Threshold(itemID)
   local e = find(itemID)
@@ -498,8 +509,8 @@ local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustC
     local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut)
     trust = ok and v or nil
   end
-  return { ah = ah, cut = cut, itemID = aw.itemID, vk = aw.vk, link = link, unitPrice = unit, qty = qty, value = aw.value,
-    threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
+  return { ah = ah, cut = cut, itemID = aw.itemID, vk = aw.vk, dbKey = aw.dbKey, book = not aw.dbKey and aw.book or nil,
+    link = link, unitPrice = unit, qty = qty, value = aw.value, threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
     estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
     trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score,
     seenAt = time() } -- when the scan read it, for the age the detail pane shows
@@ -528,7 +539,7 @@ local function versionOf(st, aw, link, search)
       local value = ok and type(val) == "table" and val.value
       local thr = type(value) == "number" and value > 0 and thresholdFor(aw.entry, value)
       if thr and thr > 0 then
-        v = { itemID = aw.itemID, vk = A.Versions.Key(key), value = value, threshold = thr } -- an item level's "g:" key: no version
+        v = { itemID = aw.itemID, dbKey = key, vk = A.Versions.Key(key), value = value, threshold = thr } -- an item level's "g:" key: no version
         if A.Trust then
           local okT, ctx = pcall(A.Trust.Context, aw.itemID, time(), search, st.ah, key)
           v.trustCtx = okT and ctx or nil
@@ -574,12 +585,16 @@ local function results(itemID, commodity, itemKey)
     local ok, ctx = pcall(A.Trust.Context, itemID, time(), search, st.ah)
     trustCtx = ok and ctx or nil
   end
+  local book = { full = n <= #list }
+  aw.book = book
   for _, r in ipairs(list) do
     if not r.containsOwnerItem then
       local qty = tonumber(r.quantity) or 1
       if qty < 1 then qty = 1 end
       if commodity then
         local unit = tonumber(r.unitPrice)
+        local others = qty - (tonumber(r.numOwnerItems) or 0)
+        if unit and unit > 0 and others > 0 then book[#book + 1] = { unit = unit, qty = others, buyout = unit * others, auctionID = r.auctionID } end
         if unit and unit > 0 and unit <= aw.threshold and r.auctionID then
           addHit(st, makeHit(aw, unit, qty, r.auctionID, nil, true, r.itemLink, trustCtx, st.ah))
         end
@@ -588,6 +603,7 @@ local function results(itemID, commodity, itemKey)
         if buyout and buyout > 0 and r.auctionID then
           local unit = math.floor(buyout / qty)
           local w = versionOf(st, aw, r.itemLink, search)
+          if w == aw then book[#book + 1] = { unit = unit, qty = qty, buyout = buyout, auctionID = r.auctionID } end
           if w and unit <= w.threshold then
             addHit(st, makeHit(w, unit, qty, r.auctionID, buyout, false, r.itemLink, w.trustCtx or trustCtx, st.ah))
           end
@@ -595,6 +611,7 @@ local function results(itemID, commodity, itemKey)
       end
     end
   end
+  table.sort(book, function(a, b) return a.unit < b.unit end)
   st.awaiting = nil
   st.scanned = st.scanned + 1
   fire("hits")
@@ -757,7 +774,11 @@ end
 local function removeHit(match)
   if not scan then return end
   for i = #scan.hits, 1, -1 do
-    if match(scan.hits[i]) then table.remove(scan.hits, i); hitsVersion = hitsVersion + 1 end
+    local h = scan.hits[i]
+    if match(h) then
+      table.remove(scan.hits, i); hitsVersion = hitsVersion + 1
+      for j, l in ipairs(h.book or {}) do if l.auctionID == h.auctionID then table.remove(h.book, j); break end end
+    end
   end
 end
 

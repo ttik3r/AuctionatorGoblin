@@ -1,7 +1,7 @@
 -- The detail of one Sniper row (AGB-451): what the pane beside the Sniper lists shows for a selected scan listing, a
--- Recommended deal or a Flips row. Pure, no frames. Nothing here computes a price: the numbers are the row's own, so the
--- pane agrees with the table; only a Recommended deal, which carries no trust yet, gets one read here (Trust.Assess at
--- the open AH, for the selected row alone).
+-- Recommended deal or a Flips row. No frames. A scan listing and a deal get the plan of the item (Ledger/Flip.lua, as in
+-- the AH panel's Flip tab), then the row's own facts; a Flips row, bought at the other AH, has facts alone. A Recommended
+-- deal, which carries no trust yet, gets one read here (Trust.Assess at the open AH, for the selected row alone).
 local A = AGB
 local L = A.L
 local U = A.Util
@@ -28,29 +28,38 @@ end
 --   "hit"  a scan listing (Sniper.Hits row)
 --   "pick" a Recommended deal (SniperPicks row)
 --   "flip" a Flips row (Blackwater.Flips)
--- Returns { kind, itemID, facts = { { key, label, text }, ... }, trust = { score, level, label, color, checks }|nil,
+-- Returns { kind, itemID, row, view (Flip.View's deal; nil: no plan), plan = { verdict, tone, trust (its level as a
+-- confidence, nil: not rated), when, steps, deposit, copper, sells } (FlipText) | nil, facts = { { key, label, text }, ... }, trust = { score, level, label, color, checks }|nil,
 -- note = text|nil }. facts, in order: lowest (the listing or price to buy at), value (the normal value, a 14-day
--- median), cut (the value after the AH cut), profit, age (a pick has none: its price is always today's). trust.checks are { status, points, text } in the order of the
+-- median), cut (the value after the AH cut) and profit when there is no plan to hold them, age (a pick has none: its price is always today's). trust.checks are { status, points, text } in the order of the
 -- score; status "ok" passed, "warn" or "bad" did not, "unknown" has no data. now: seconds, default time().
 function D.Build(kind, row, now)
   now = now or time()
-  local m = { kind = kind, itemID = row.itemID, facts = {} }
+  local m = { kind = kind, itemID = row.itemID, row = row, facts = {} }
+  if kind ~= "flip" then
+    local v = A.Flip.View(row.itemID, now, row)
+    m.view = v.usual and v or nil
+  end
   local function fact(key, label, text) m.facts[#m.facts + 1] = { key = key, label = label, text = text } end
   local trust = row.trust
   if kind == "hit" then
     local cut = row.cut or A.Sniper.Cut()
     fact("lowest", L["Lowest listing"], coins(row.unitPrice))
     fact("value", L["Market value (recent median)"], coins(row.value))
-    fact("cut", L["Net of the %.0f%% AH cut"]:format(cut * 100), coins(A.Market.AfterCut(row.value, nil, cut)))
-    fact("profit", L["Profit"], profitText(row.estProfitUnit, row.unitPrice, row.qty, row.estProfit))
+    if not m.view then
+      fact("cut", L["Net of the %.0f%% AH cut"]:format(cut * 100), coins(A.Market.AfterCut(row.value, nil, cut)))
+      fact("profit", L["Profit"], profitText(row.estProfitUnit, row.unitPrice, row.qty, row.estProfit))
+    end
     fact("age", L["Price age"], row.seenAt and L["Scanned %s"]:format(U.Ago(now - row.seenAt)) or "-")
   elseif kind == "pick" then
     local cut = A.Sniper.Cut()
     -- the row's profit is its safe price after the cut less the price now: the cut line is the safe price's
     fact("lowest", L["Lowest listing"], coins(row.current))
     fact("value", L["Market value"], coins(row.value))
-    fact("cut", L["Safe price net of the %.0f%% AH cut"]:format(cut * 100), coins(A.Market.AfterCut(row.safe, nil, cut)))
-    fact("profit", L["Profit"], profitText(row.profit, row.current))
+    if not m.view then
+      fact("cut", L["Safe price net of the %.0f%% AH cut"]:format(cut * 100), coins(A.Market.AfterCut(row.safe, nil, cut)))
+      fact("profit", L["Profit"], profitText(row.profit, row.current))
+    end
     if not trust and A.Trust then
       local ok, ctx = pcall(A.Trust.Context, row.itemID, now, nil, nil, row.key)
       if ok then
@@ -71,6 +80,15 @@ function D.Build(kind, row, now)
   if trust then
     local lv = A.Trust.LEVELS[trust.level]
     m.trust = { score = trust.score, level = trust.level, label = lv.label, color = lv.color, checks = trust.checks }
+  end
+  local v, T = m.view, A.FlipText
+  if v then
+    local p = { steps = T.Steps(v), sells = (T.Sells(v)), trust = trust and T.Trust(trust.level) }
+    p.verdict, p.tone = T.Verdict(v)
+    p.confident = v.kind ~= "skip" and not v.done -- a verdict to weigh; a reason to skip has none
+    p.deposit, p.copper = T.Deposit(v)
+    p.when = v.t and (v.scanned and L["Scanned %s"] or L["Checked %s"]):format(U.Ago(now - v.t)) or nil
+    m.plan = p
   end
   return m
 end

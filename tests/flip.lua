@@ -310,6 +310,47 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   eq(F.Press(100), false, "AH closed: no check")
 
+  -- ## The plan in the Sniper's detail pane (AGB-712): the search a hit came from stands in for a check
+  open()
+  local T = A.FlipText
+  item(100)
+  local bk = { { unit = 2600, qty = 40, buyout = 104000 }, { unit = 2700, qty = 55, buyout = 148500 }, { unit = 5000, qty = 10, buyout = 50000 }, full = true }
+  local hit = { itemID = 100, unitPrice = 2600, qty = 40, commodity = true, seenAt = clock - 60, book = bk }
+  v = F.View(100, clock, hit)
+  eq(v.scanned, true, "hit: planned from its scan"); eq(v.kind, "buy", "hit: buy"); eq(v.plan.qty, 95, "hit: how many"); eq(v.t, clock - 60, "hit: the scan's time")
+  eq(F.View(100, clock, hit).plan == v.plan, true, "hit: the plan is kept between two reads")
+  eq(F.View(100).plan, nil, "the Flip tab still waits for its check")
+  local st = T.Steps(v)
+  eq(st[1].title:find("95", 1, true) ~= nil and st[1].sub:find(A.Util.CoinsShort(3080), 1, true) ~= nil, true, "step 1: how many, and the most to pay")
+  eq(st[1].amount, v.plan.cost, "step 1: the total"); eq(st[2].amount, v.plan.back, "step 2: what comes back"); eq(st[3].amount, v.plan.profit, "step 3: the profit")
+  eq(st[3].extra:find(A.Util.CoinsShort(math.floor(v.plan.profit / 95 + 0.5)), 1, true) ~= nil and st[3].extra:find("sells in", 1, true) ~= nil, true, "step 3: per unit, and how long (" .. st[3].extra .. ")")
+  eq(T.Verdict(v), "Buy now", "the verdict"); eq((T.Deposit(v)):find("95", 1, true) ~= nil, true, "the deposit is for all of them")
+  for i = 1, 3 do local h = T.Explain(v, i); eq(type(h.title) == "string" and #h.sections[1].rows > 0, true, "step " .. i .. ": says how it was made") end
+  eq(T.Explain(v, 3).sections[1].rows[1].formula:find("95 x", 1, true) ~= nil, true, "the profit is worked out")
+  eq(F.View(100, clock + F.FRESH + 1, hit).plan, nil, "hit: an old scan plans nothing")
+  quality[100].flooded = true
+  eq(F.View(100, clock, hit).why, "falling", "hit: far more listed than usual is no Buy now, as on the Flip tab"); quality[100].flooded = nil
+  hit.book = nil; eq(F.View(100, clock, hit).kind, "check", "a deal with no search yet: worth checking")
+  -- the pane's button stays with its item
+  shown = { item(100), item(101) }; book[100] = list({ 3300, 40 })
+  eq(F.Step(100, true), "check", "pane: check first"); F.Press(100, true); answer(100)
+  eq(F.View(100, clock, hit).scanned, nil, "a check takes over from the scan")
+  eq(F.Step(100), "next", "the Flip tab goes on to the next deal"); eq(F.Step(100, true), "check", "the pane checks the same item again")
+  searches = count("search:"); eq(F.Press(100, true), true, "pane: a press checks it again"); eq(count("search:"), searches + 1, "with one search")
+  -- buying fewer leaves cheap ones over: the list price that leaves
+  p = choose(market({ perDay = 60 }), rows({ 2600, 10 }, { 2700, 40 }), { cap = 60 })
+  eq(p.fewer, 2699, "fewer: under the wall you leave"); eq(choose(market(), rows({ 2600, 40 })).fewer, nil, "fewer: the same price, not said")
+  -- the player's own Buy at on My list is the max
+  open(); item(100)
+  A.Sniper.Add(100, { mode = "max", max = 2000 }); eq(F.View(100).max, 2000, "My list: a price of your own is the max")
+  A.Sniper.Remove(100); A.Sniper.Add(100, { pct = 0.5 }); eq(F.View(100).max, 2200, "My list: your own share of the usual price")
+  -- a gear version with a price of its own: that listing alone, at the version's price
+  local q100 = DM.Quality
+  DM.Quality = function(key) return key == "gr:100:7" and { ok = true, price = 20000, safe = 19000, sales = 0.2, volume = 5 } or q100(key) end
+  local ver = { itemID = 100, dbKey = "gr:100:7", vk = "gr:100:7", unitPrice = 9000, buyout = 9000, qty = 1, seenAt = clock }
+  v = F.View(100, clock, ver); eq(v.usual, 20000, "version: its own usual price")
+  DM.Quality = q100
+
   -- the Sniper module off: no deals
   open(); shown = { item(100) }
   A.Modules.Set("sniper", false); eq(#F.Groups().check, 0, "Sniper off: no deals"); A.Modules.Set("sniper", true)

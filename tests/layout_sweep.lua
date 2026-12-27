@@ -237,6 +237,10 @@ local function modePass(ctx, cell, pro, opts)
           ctx.tick(1) -- the list hears of its width change when it lays out: let the closed pane's width settle first
           page:Select("hit", hit, true)
           state("goldmaking snipe list detail")
+          hit.seenAt, hit.commodity = time() - 60, true -- AGB-712: a fresh scan, whose listings give a whole plan
+          hit.book = { { unit = 6000, qty = 12, buyout = 72000 }, { unit = 6400, qty = 90, buyout = 576000 }, { unit = 9000, qty = 4000, buyout = 36000000 }, full = true }
+          page:RefreshDetail(true)
+          state("goldmaking snipe list detail plan")
           page:Select()
           settings.sniperShowRisky = riskyKept
           settings.sniperMinProfit, settings.sniperMaxPrice, settings.sniperView = minKept, maxKept, viewKept

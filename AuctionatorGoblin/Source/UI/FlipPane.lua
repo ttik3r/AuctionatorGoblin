@@ -8,7 +8,7 @@ local UI = A.UI
 local L = A.L
 local S = UI.Skin
 local U = A.Util
-local F = A.Flip
+local F, T = A.Flip, A.FlipText
 
 local PAD, ICON, NUM_W = 8, 28, 16
 local MAX_ROWS = 40
@@ -17,23 +17,8 @@ local CELL_H = 18
 local GREEN, RED, GREY, WHITE, GOLD, ORANGE = "|cff40ff40", "|cffff6060", "|cff9d9d9d", "|cffffffff", "|cffffd100", "|cffff8040"
 
 local GROUPS = { { "check", L["Worth checking"] }, { "wait", L["Near the max price"] }, { "skip", L["Not now"] } }
--- why a deal is passed over: { on its row, in the plan }
-local WHY = {
-  held = { L["held"], L["You hold a day of sales already."] },
-  idle = { L["no sales"], L["None sold between your scans."] },
-  version = { L["other versions"], L["Only other versions are listed."] },
-  none = { L["none listed"], L["Nobody else sells it now."] },
-  dear = { L["too dear"], L["It costs too much to resell."] },
-  gold = { L["no gold"], L["One costs more than you may spend."] },
-  margin = { L["no profit"], L["Listings in the way leave no profit."] },
-  falling = { L["falling"], L["The low price looks like the new price."] },
-  gap = { L["unsure"], L["No scan yesterday: too unsure to buy."] },
-  old = { L["not seen"], L["Not in today's scan."] },
-  stale = { L["not seen"], L["Not in today's scan."] },
-  volatile = { L["unsteady"], L["Its price jumps too much to plan on."] },
-  other = { L["no price"], L["Too few days of prices."] },
-}
-local TRUST = { high = GREEN .. L["high confidence"] .. "|r", medium = GOLD .. L["medium confidence"] .. "|r", low = RED .. L["low confidence"] .. "|r" }
+local TRUST = { high = GREEN, medium = GOLD, low = RED }
+local VERDICT = { good = GREEN, check = GOLD, wait = ORANGE, skip = GREY }
 
 local function coins(v) return U.CoinsShort(math.floor((v or 0) + 0.5)) end
 local function plus(v)
@@ -41,26 +26,12 @@ local function plus(v)
   if v > 0 then return GREEN .. "+" .. U.CoinsShort(v) .. "|r" end
   return (v < 0 and RED or GREY) .. U.CoinsShort(v) .. "|r"
 end
-local function why(v) return WHY[v.why] or WHY.other end
 
 local function fs(parent, font, justify)
   local t = parent:CreateFontString(nil, "OVERLAY", font)
   t:SetJustifyH(justify or "LEFT")
   t:SetWordWrap(false)
   return t
-end
-
-local function pace(perDay)
-  if perDay >= 100 then return L["Busy"] end
-  if perDay >= 10 then return L["Steady"] end
-  if perDay >= 1 then return L["Patchy"] end
-  return L["Rare"]
-end
-
-local function span(hours)
-  if hours < 1 then return L["under an hour"] end
-  if hours < 48 then return L["about %dh"]:format(math.floor(hours + 0.5)) end
-  return L["about %dd"]:format(math.floor(hours / 24 + 0.5))
 end
 
 -- parent: the AH panel; bar: its bottom button bar; desc: the section line under the panel's heading.
@@ -127,7 +98,7 @@ function UI.CreateFlipPane(parent, bar, btnH, desc)
     if not tip then return end
     if not A.Tooltip.OwnRow(GameTooltip.SetHyperlink, GameTooltip, "item:" .. d.itemID) then tip:Title(A.Market.NameOf(d.itemID) or "?") end
     tip:Gap()
-    if d.view.kind == "skip" then tip:Line(why(d.view)[2], nil, true) end
+    if d.view.kind == "skip" then tip:Line(select(2, T.Why(d.view)), nil, true) end
     tip:Hint("click", L["show its plan"])
     tip:Hint("alt", L["search the AH"])
     tip:Hint("shift", L["add %s to the Auctionator List \"%s\""]:format(L["it"], A.ListNames.SNIPER))
@@ -379,71 +350,34 @@ function UI.CreateFlipPane(parent, bar, btnH, desc)
     return true
   end
 
-  -- The three steps: { title, sub, amount } each.
-  local function stepTexts(v)
-    local p = v.plan
-    if v.done then
-      return { L["Bought %d"]:format(v.done.qty), L["%s each"]:format(coins(v.done.spent / v.done.qty)), WHITE .. coins(v.done.spent) .. "|r" },
-        { L["List at %s for 24h"]:format(coins(v.list)), L["When it is in your bags"], "" },
-        { L["Profit"], L["After the AH cut"], plus(A.Market.AfterCut(v.list, nil, v.market.cut) * v.done.qty - v.done.spent) }
-    end
-    local listSub = p and p.wall and L["1c under a wall of %d"]:format(p.wall.qty) or p and L["No wall in the way"]
-      or L["The check looks for walls"]
-    if v.kind == "buy" then
-      local price = p.top > p.low and L["Buy %d at %s to %s"]:format(p.qty, coins(p.low), coins(p.top)) or L["Buy %d at %s each"]:format(p.qty, coins(p.top))
-      return { price, L["Pay at most %s each"]:format(coins(v.max)), WHITE .. coins(p.cost) .. "|r" },
-        { L["List at %s for 24h"]:format(coins(p.list)), listSub, WHITE .. coins(p.back) .. "|r" },
-        { L["Profit"], L["%d%% on what you pay, after the AH cut"]:format(math.floor(p.profit / p.cost * 100 + 0.5)), plus(p.profit) }
-    end
-    if not v.list or v.max < 1 then
-      return { L["Not now"], why(v)[2], "" }, { L["List: no safe price"], "", "" }, { L["Profit"], "", GREY .. "?|r" }
-    end
-    local at1 = v.kind == "check" and v.current or v.max
-    return { L["Buy at %s or less"]:format(coins(v.max)), v.current and L["Cheapest now %s"]:format(coins(v.current)) or L["Nobody else sells it now."], "" },
-      { L["List at %s for 24h"]:format(coins(v.list)), listSub, "" },
-      { v.kind == "check" and L["Profit on one"] or L["Profit on one at %s"]:format(coins(v.max)), L["After the AH cut"],
-        plus(A.Market.AfterCut(v.list, nil, v.market.cut) - at1) }
-  end
-
   local function drawPlan(now)
     local v = F.View(sel, now)
     local nm = A.Market.NameOf(sel)
     if not nm and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, sel) end
     icon:Set(sel, nm)
     name:SetText(S.ItemName(nm or L["Item %s"]:format(sel), sel))
-    local head
-    if v.done then head = GREEN .. L["Bought"] .. "|r"
-    elseif v.kind == "buy" then head = GREEN .. L["Buy now"] .. "|r"
-    elseif v.kind == "check" then
-      local t = selTrust and TRUST[selTrust.level]
-      head = GOLD .. L["Worth checking"] .. "|r" .. (t and " · " .. t or "")
-    elseif v.kind == "wait" then head = ORANGE .. L["Wait: over the max price"] .. "|r"
-    else head = GREY .. L["Skip"] .. ": " .. why(v)[2] .. "|r" end
-    verdict:SetText(head)
+    local head, tone = T.Verdict(v)
+    local trust = v.kind == "check" and selTrust and T.Trust(selTrust.level)
+    verdict:SetText(VERDICT[tone] .. head .. "|r" .. (trust and " · " .. TRUST[selTrust.level] .. trust .. "|r" or ""))
     age:SetText(v.t and L["checked %s"]:format(U.Ago(now - v.t)) or "")
-    for i, t in ipairs({ stepTexts(v) }) do
-      steps[i].title:SetText(t[1])
-      steps[i].sub:SetText(t[2])
-      steps[i].amount:SetText(t[3])
+    for i, s in ipairs(T.Steps(v)) do
+      steps[i].title:SetText(s.title)
+      steps[i].sub:SetText(s.sub)
+      steps[i].amount:SetText(s.tone == "money" and WHITE .. coins(s.amount) .. "|r" or s.tone == "profit" and plus(s.amount)
+        or s.tone == "unknown" and GREY .. "?|r" or "")
     end
-    local qty = v.done and v.done.qty or v.plan and v.plan.qty > 0 and v.plan.qty or 1
-    local dep = F.Deposit(sel, qty)
-    deposit.label:SetText(qty > 1 and L["Deposit for 24h, all %d"]:format(qty) or L["Deposit for 24h"])
+    local label, dep = T.Deposit(v)
+    deposit.label:SetText(label)
     deposit.value:SetText(dep and coins(dep) or "?")
-    if v.perDay then
-      local a = v.perDay >= 10 and string.format("%d", math.floor(v.perDay + 0.5)) or string.format("%.1f", v.perDay)
-      sells.label:SetText(L["%s: about %s sold a day"]:format(pace(v.perDay), a))
-      sells.value:SetText(v.plan and v.plan.hours and L["sells in %s"]:format(span(v.plan.hours)) or "")
-    else
-      sells.label:SetText(L["Sales unknown: buy one to try"])
-      sells.value:SetText("")
-    end
+    local sold, sellsIn = T.Sells(v)
+    sells.label:SetText(sold)
+    sells.value:SetText(sellsIn)
     -- the run's word on the last step, a refusal, or the days-of-sales warning beside the step it is about
     local step, info = F.Step(sel)
     local text, bad = msg or v.note, msg ~= nil or v.bad
     local days = (step == "buy" or step == "confirm") and info and UI.BuyDaysText(info.days)
     if days then text, bad = days, true end
-    if v.done then text = nil end
+    if v.done or (step == "confirm" and not bad) then text = nil end -- the button says it
     note:SetText(text and ((bad and RED or WHITE) .. text .. "|r") or "")
     note:SetShown(text ~= nil)
     return v, drawStrip(v), step, info
@@ -451,15 +385,9 @@ function UI.CreateFlipPane(parent, bar, btnH, desc)
 
   local function drawButton(step, info)
     local ready = A.Sniper.Ready()
-    local text, on = nil, ready
-    if not ready then text = L["Open the AH to buy"]
-    elseif step == "check" then text = L["Check price"]
-    elseif step == "busy" or step == "held" then text, on = L["Waiting..."], step == "held" -- a hold ends on time, with no event
-    elseif step == "buy" then text = L["Buy %d for %s"]:format(info.qty, coins(info.cost))
-    elseif step == "confirm" then text = L["Confirm %d for %s"]:format(info.qty, coins(info.totalPrice))
-    elseif step == "sent" then text, on = L["Sent..."], false
-    elseif step == "next" then text = L["Check next: %s"]:format(A.Market.NameOf(info) or L["Item %s"]:format(info))
-    else text, on = L["No deal to check"], false end
+    local text, on = T.Button(step, info, ready)
+    if ready and step == "next" then text, on = L["Check next: %s"]:format(A.Market.NameOf(info) or L["Item %s"]:format(info)), true
+    elseif text == "" then text = L["No deal to check"] end
     btn:SetText(text)
     local t = btn:GetFontString()
     if step == "next" and ready and t and (t.GetUnboundedStringWidth and t:GetUnboundedStringWidth() or 0) > (btn:GetWidth() or 0) - 16 then
@@ -473,7 +401,7 @@ function UI.CreateFlipPane(parent, bar, btnH, desc)
     if v.kind == "buy" then return plus(v.plan.profit) end
     if v.kind == "check" then return coins(v.current) .. "  " .. plus(v.each) .. GREY .. L[" each"] .. "|r" end
     if v.kind == "wait" then return coins(v.current) .. GREY .. "  " .. L["max %s"]:format(coins(v.max)) .. "|r" end
-    return GREY .. why(v)[1] .. "|r"
+    return GREY .. (T.Why(v)) .. "|r"
   end
 
   local function noDeals()

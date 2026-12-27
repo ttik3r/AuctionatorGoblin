@@ -1,29 +1,32 @@
--- The Flip helper (AGB-727), the AH panel's Flip tab (UI/FlipPane.lua): which deals to buy, how many, what to list them
--- at, the profit and when they sell, and the buying. Ours alone (docs/superpowers/specs/2026-12-27-flip-helper-design.md).
+-- The Flip helper (AGB-727), the AH panel's Flip tab (UI/FlipPane.lua) and the plan in the Sniper's detail pane
+-- (UI/SniperDetail.lua): which deals to buy, how many, what to list them at, the profit and when they sell, and the buying.
+-- The words are Ledger/FlipText.lua's. Ours alone (docs/superpowers/specs/2026-12-27-flip-helper-design.md).
 -- A scan knows an item's lowest price and total units, never how many units sit at each price, so a deal has a quantity
 -- and a list price only after a check: one search of the item, which is a run of Mass buy (Ledger/MassBuy.lua) owned by
 -- "flip". The purchases are that run's, with the Sniper's guards and its confirmation window. A press does one step;
 -- nothing here searches or buys from an event. Session only; nothing is saved.
 --
 -- API
---   MaxPrice(m, list)      the most to pay for one: the usual price times the buy share, and at most the list price after
---                          the cut less MIN_MARGIN. m: { usual, list, cut, pct, perDay }
+--   MaxPrice(m, list)      the most to pay for one: the usual price times the buy share (or the player's own Buy at price
+--                          on My list), and at most the list price after the cut less MIN_MARGIN. m: { usual, list, cut, pct, most, perDay }
 --   ListAt(m, rest, last)  the price to list at above the listings rest ({ unit, qty }, cheapest first): m.list, or 1c
 --                          under the level where the units standing before you reach PriceLevels.WALL_HOURS of sales
 --                          (sales unknown: under the cheapest). last: the dearest price a cut-short search showed.
 --                          Returns list, wall ({ unit, qty } or nil), ahead (cheaper units left)
 --   Choose(m, rows, o)     the plan. rows: { unit, qty, buyout }, cheapest first; o: { cap, budget, commodity, truncated }.
---                          { qty, cost, top, low, list, wall, ahead, hours, back (after the cut), profit, max, verdict, why }
+--                          { qty, cost, top, low, list, fewer (the list price when you buy none of them, if lower), wall, ahead,
+--                          hours, back (after the cut), profit, max, verdict, why }
 --                          verdict: "buy", "wait" (the cheapest is up to NEAR over the max) or "skip" with why: "held",
 --                          "idle" (never sells), "none", "version" (gear: only versions with a price of their own), "dear", "gold", "margin" or DealMath's reason for no safe price
 --   Groups(now)            { check = rows, wait = rows, skip = rows } of { itemID, view }
---   View(itemID, now)      one deal: { itemID, kind ("check" | "buy" | "wait" | "skip"), why, usual, current, age (days), max,
+--   View(itemID, now, row) one deal (row: the Sniper hit it is read for, whose search stands in for a check until there is one;
+--                          v.scanned says so. A gear version with a price of its own has that listing alone): { itemID, kind ("check" | "buy" | "wait" | "skip"), why, usual, current, age (days), max,
 --                          list, each, volume, perDay, held, cap, trust, plan, t (time of the check), bought, spent, done
 --                          ({ qty, spent }), note, bad }. plan is set once checked, for FRESH seconds (longer with the AH
 --                          closed, or during its run); usual is nil without price data
---   Step(itemID)           what a press does: "check" | "busy" | "buy" (next) | "confirm" (quote) | "sent" | "held" |
+--   Step(itemID, stay)     what a press does (stay: never moves to another deal, checks this one again): "check" | "busy" | "buy" (next) | "confirm" (quote) | "sent" | "held" |
 --                          "next" (the next deal's itemID), or nil
---   Press(itemID)          does it. ok, why[, info] as MassBuy.Press; "next" only returns true, "next", itemID
+--   Press(itemID, stay)    does it. ok, why[, info] as MassBuy.Press; "next" only returns true, "next", itemID
 --   OnUpdate(fn)           fn(kind) on every change of a deal or its run
 --   Clear()                forget the checks
 local A = AGB
@@ -57,7 +60,7 @@ function F.Clear() results, memo, bought = {}, nil, {} end
 
 function F.MaxPrice(m, list)
   if not list then return 0 end
-  return math.floor(math.min(m.usual * m.pct, A.Market.AfterCut(list, nil, m.cut) / (1 + F.MIN_MARGIN)))
+  return math.floor(math.min(m.most or m.usual * m.pct, A.Market.AfterCut(list, nil, m.cut) / (1 + F.MIN_MARGIN)))
 end
 
 function F.ListAt(m, rest, last)
@@ -89,6 +92,7 @@ function F.Choose(m, rows, o)
   end
   local best = { qty = 0, cost = 0, profit = 0, low = rows[1] and rows[1].unit }
   best.list, best.wall, best.ahead = offer()
+  local untouched = best.list
   local max, affordable = F.MaxPrice(m, m.list), true
   for i, r in ipairs(rows) do
     if r.unit > max or qty >= o.cap or m.perDay == 0 then break end
@@ -112,7 +116,11 @@ function F.Choose(m, rows, o)
   end
   if m.perDay and m.perDay > 0 then best.hours = (best.ahead + math.max(1, best.qty)) / m.perDay * 24 end
   best.max = F.MaxPrice(m, best.list) -- a wall lowers the list price, and with it what a unit may cost
-  if best.qty > 0 then best.verdict = "buy"; return best end
+  if best.qty > 0 then
+    best.verdict = "buy"
+    if best.qty > 1 and untouched < best.list then best.fewer = untouched end
+    return best
+  end
   best.verdict = "skip"
   if not m.list then best.why = m.reason or "noPrice"
   elseif m.perDay == 0 then best.why = "idle"
@@ -126,14 +134,19 @@ end
 
 -- ## One item ---------------------------------------------------------------------------------------------
 
-local function market(itemID, now)
+-- key: a gear version with a price of its own (else the item itself).
+local function market(itemID, now, key)
   local DM, Sn = A.DealMath, A.Sniper
   local ah = Sn.ResaleAH()
-  local q = DM.Quality(tostring(itemID), now, ah)
+  local q = DM.Quality(key or tostring(itemID), now, ah)
   if not (q and q.price and q.price > 0) then return nil end
-  local perDay = DM.SalesPerDay(itemID, now, ah) or q.sales == 0 and 0 or nil -- 0: scanned often enough, and none ever sold
+  local perDay -- 0: scanned often enough, and none ever sold
+  if key then
+    perDay = q.sales and (DM.Market(q, A.SellChance.Chance(itemID, { now = now, ah = ah, vk = A.Versions.Key(key) })).demand or 0)
+  else perDay = DM.SalesPerDay(itemID, now, ah) or q.sales == 0 and 0 or nil end
+  local pct, most = Sn.BuyAt(itemID)
   return { itemID = itemID, ah = ah, q = q, usual = q.price, list = DM.SellPrice(q, true), reason = q.reason, cut = Sn.Cut(ah),
-    pct = Sn.DefaultPct(), perDay = perDay }
+    pct = pct or Sn.DefaultPct(), most = most, perDay = perDay }
 end
 
 -- What you have of an item. Bought units count at once: they wait in the mail, which Held reads only once it is opened.
@@ -176,6 +189,22 @@ local function resultOf(itemID, now)
   if st and st.active or now - r.t <= (A.Sniper.Ready() and F.FRESH or F.FRESH_AWAY) then return r end
 end
 
+-- The plan of the search a Sniper hit came from. Kept on its listings: the lists are redrawn on every scan step.
+local function scanned(m, row, now, cap)
+  local fresh = A.Sniper.Ready() and F.FRESH or F.FRESH_AWAY
+  if not (row.seenAt and now - row.seenAt <= fresh) then return nil end
+  local rows = row.book
+  if row.dbKey then rows = { { unit = row.unitPrice, qty = row.qty, buyout = row.buyout or row.unitPrice * row.qty } } end
+  if not rows then return nil end
+  local gold = budget()
+  local sig = table.concat({ #rows, cap, tostring(gold), tostring(m.list), m.usual, tostring(m.most or m.pct), tostring(m.perDay) }, ":")
+  if rows.sig ~= sig then
+    rows.sig = sig
+    rows.plan = F.Choose(m, rows, { cap = cap, budget = gold, commodity = row.commodity, truncated = rows.full == false })
+  end
+  return { t = row.seenAt, m = m, plan = rows.plan }
+end
+
 -- What an unchecked item looks like from the last scan: kind and why.
 local function judge(v, q)
   if not v.list then return "skip", q.reason or "noPrice" end
@@ -189,10 +218,11 @@ local function judge(v, q)
   return "check"
 end
 
-function F.View(itemID, now)
+function F.View(itemID, now, row)
   now = now or time()
-  local r, st = resultOf(itemID, now), runOf(itemID)
-  local m = r and r.m or market(itemID, now)
+  local key, r, st = row and row.dbKey, nil, nil
+  if not key then r, st = resultOf(itemID, now), runOf(itemID) end
+  local m = r and r.m or market(itemID, now, key)
   local v = { itemID = itemID, kind = "skip", why = "noPrice" }
   if st then v.note, v.bad = st.note, st.bad end
   if not m then return v end
@@ -201,6 +231,10 @@ function F.View(itemID, now)
   v.current = q.current
   v.max = F.MaxPrice(m, m.list)
   v.cap, v.held = capOf(m, now)
+  if not r and row and not (q.flooded or q.held) then -- a low that looks like the new price is no plan to buy (judge)
+    r = scanned(m, row, now, v.cap)
+    v.scanned = r ~= nil
+  end
   if r then
     v.plan, v.t, v.kind, v.why, v.done = r.plan, r.t, r.plan.verdict, r.plan.why, r.done
     v.current = r.plan.low or v.current
@@ -357,7 +391,7 @@ local function nextDeal(itemID, now)
   end
 end
 
-function F.Step(itemID)
+function F.Step(itemID, stay)
   local now = time()
   local st = runOf(itemID)
   if st and st.active then
@@ -368,11 +402,11 @@ function F.Step(itemID)
     if s == "confirm" then return s, st.quote end
     return s
   end
-  if not resultOf(itemID, now) then
+  if stay or not resultOf(itemID, now) then
     local m = market(itemID, now)
     if m and F.MaxPrice(m, m.list) >= 1 then return "check" end
   end
-  local id = nextDeal(itemID, now)
+  local id = not stay and nextDeal(itemID, now)
   if id then return "next", id end
   return results[itemID] and "check" or nil
 end
@@ -386,9 +420,9 @@ local function check(itemID)
   return A.MassBuy.Start({ itemID = itemID, qty = math.max(1, cap), max = max, owner = F.OWNER, plain = true })
 end
 
-function F.Press(itemID)
+function F.Press(itemID, stay)
   local MB = A.MassBuy
-  local step, info = F.Step(itemID)
+  local step, info = F.Step(itemID, stay)
   if not step then return false, L["No deal to check."] end
   if step == "next" then return true, "next", info end
   if not A.Sniper.Ready() then return false, A.Modules.On("sniper") and L["AH is closed"] or L["Sniper is off"] end

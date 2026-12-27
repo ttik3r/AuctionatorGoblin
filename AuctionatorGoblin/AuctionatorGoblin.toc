@@ -92,6 +92,7 @@ Source/Ledger/BagSlots.lua
 Source/Ledger/UndercutScan.lua
 Source/Ledger/MassBuy.lua
 Source/Ledger/Flip.lua
+Source/Ledger/FlipText.lua
 Source/Ledger/ListPrice.lua
 Source/Ledger/ItemPick.lua
 Source/Ledger/PanelHints.lua

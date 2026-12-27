@@ -45,8 +45,11 @@ return function(A, eq, fresh, NOW)
   local pcut = A.Sniper.Cut()
   local pprofit = A.Market.AfterCut(900, nil, pcut) - 600
   local pick = { itemID = 1, key = "1", current = 600, value = 1000, safe = 900, profit = pprofit, volume = 20, days = 14, held = 0 }
+  local View = A.Flip.View
+  A.Flip.View = function() return { itemID = 1, kind = "skip", why = "noHistory" } end
   m = D.Build("pick", pick, NOW)
-  eq(keys(m), "lowest,value,cut,profit", "pick: the lines, in order")
+  eq(keys(m), "lowest,value,cut,profit", "pick: no usual price, no plan: the lines, in order")
+  eq(m.plan, nil, "pick: no plan")
   eq(fact(m, "lowest"), U.CoinsShort(600), "pick: the price now"); eq(fact(m, "value"), U.CoinsShort(1000), "pick: the market value")
   eq(fact(m, "profit"):find(string.format("%+.0f%%", pprofit / 600 * 100), 1, true) ~= nil, true, "pick: the margin is profit over the price")
   local cutText, cutLabel = fact(m, "cut")
@@ -57,6 +60,13 @@ return function(A, eq, fresh, NOW)
   eq(fact(m, "age"), nil, "pick: no age line, a Recommended price is always today's")
   eq(m.trust ~= nil and type(m.trust.score) == "number" and #m.trust.checks > 0, true, "pick: a trust is read for it")
   eq(pick.trust, nil, "pick: the row itself is left alone")
+  A.Flip.View = function() return { itemID = 1, usual = 1000, list = 900, max = 700, kind = "check", current = 600, each = 255, perDay = 20,
+    cap = 20, held = 0, market = { cut = 0.05, pct = 0.7, list = 900 } } end
+  m = D.Build("pick", pick, NOW)
+  eq(keys(m), "lowest,value", "pick: with a plan, the cut and the profit are its third step")
+  eq(m.plan.verdict, "Worth checking", "pick: the verdict"); eq(m.plan.trust, A.FlipText.Trust(m.trust.level), "pick: the trust level as its confidence")
+  eq(#m.plan.steps, 3, "pick: three steps"); eq(m.plan.steps[3].amount, 855 - 600, "pick: the profit on one")
+  A.Flip.View = View
 
   -- ## A Flips row: both sides named, the buy side's price age and units, and the hint to scan there
   fresh(); db = A.DB.Get()

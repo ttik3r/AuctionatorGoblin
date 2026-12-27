@@ -7,7 +7,7 @@ Everything the CurseForge project needs, in one folder. The project is
 |---|---|
 | [description.html](description.html) | The project description: paste it whole into the editor's Source code view. It describes the addon, never a version: what changed lives in CHANGELOG.md and each file's changelog |
 | `logo-400.png` | The project avatar: the goblin in a gold ring, transparent outside it, 400x400, from `bun tools/readme/brand.ts` |
-| `gallery/*.jpg` | The Media gallery, 1920x1080, built by `tools/readme/gallery.sh` from the playground's demo data, except `05-ah-panel.jpg`, an in-game screenshot (`tools/readme/gallery/ah-panel-ingame.png`). Titles and descriptions are in `tools/readme/gallery/shots.json` |
+| `gallery/*.jpg` | The Media gallery, 1920x1080, built by `tools/readme/gallery.sh` from the playground's demo data. Titles and descriptions are in `tools/readme/gallery/shots.json` |
 
 The description's pictures are the gallery JPGs, loaded from `next` on GitHub
 (`https://raw.githubusercontent.com/ttik3r/AuctionatorGoblin/next/docs/curseforge/gallery/...`), each `img`
@@ -23,7 +23,8 @@ from there; star each one (Feature Media). The description loads pictures by fil
 next free number, and an existing one keeps its name. The kinds of picture (`kind` in `shots.json`):
 
 - `points`: one page with numbered badges and a legend that says what each one shows. Badge positions are pixels in the
-  capture (`tools/readme/.cache/gallery/<shot>.png`), set by hand.
+  capture (`tools/readme/.cache/gallery/<shot>.png`), set by hand. `cutout` puts a tall panel on the left and its legend
+  on the right.
 - `steps` and `cards`: how a player uses it, step by step, from parts of captures (`crop`: x, y, width, height). A story
   follows one item where it can.
 - `modes`, `looks`, `tips`, `cutout`: a headline over whole captures.
@@ -32,9 +33,9 @@ The page under a badge or crop can move when the UI changes, so look at every pi
 text or value, and its label is true for what is next to it. The game art in them is Blizzard's,
 credited on each picture. Rebuild them with `tools/readme/gallery.sh` after a visible UI change: it captures in headless
 Chromium with sRGB forced, so the colours are the same on every monitor. Before the first run, `bun tools/readme/brand.ts`
-caches the brand fonts (without them the script stops) and `scripts/link-addons.sh` links Auctionator for the shopping
-list picture (without it, it is skipped). The AH panel picture is the panel cut out of an in-game screenshot, because the
-playground draws its borders, buttons and fonts as stand-ins: to change it, replace `ah-panel-ingame.png` with a new cutout.
+caches the brand fonts (without them the script stops) and `scripts/link-addons.sh` links Auctionator for the AH panel
+pictures (`05`, `13` and `18`; without it they are skipped). The playground draws the panel's borders and buttons as
+stand-ins, so they look a little different in the game.
 
 Every release that changes X or Y of `X.Y.Z` checks the whole gallery: rebuild all pictures, look at each one next to the
 live gallery, and add pictures for new features. Keep it to 20 pictures at most, CurseForge's own limit. To replace a

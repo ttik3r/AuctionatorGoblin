@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# The CurseForge gallery: 1920x1080 JPGs of the real add-on (playground, generated demo data only, except ah-panel: an
-# in-game screenshot, tools/readme/gallery/ah-panel-ingame.png) on the dark brand tile with a gold frame, each with the
-# title and line from tools/readme/gallery/shots.json.
+# The CurseForge gallery: 1920x1080 JPGs of the real add-on (playground, generated demo data only) on the dark
+# brand tile with a gold frame, each with the title and line from tools/readme/gallery/shots.json.
 # Needs: python3, playwright-cli, ffmpeg, jq, nc, network (art + wasmoon), the brand fonts in tools/readme/.cache/
-# (bun tools/readme/brand.ts), and Auctionator linked for shopping (scripts/link-addons.sh).
+# (bun tools/readme/brand.ts), and Auctionator linked for the AH panel (scripts/link-addons.sh).
 #
 # Usage: tools/readme/gallery.sh [slug ...]      (no slug: all of shots.json)
 #   P=cmd         the browser command (default playwright-cli -s=agb-gallery; P=playwright-cli is the nameless session)
@@ -11,7 +10,7 @@
 #   SKIP_CAPTURE=1  reuse the captures in tools/readme/.cache/gallery/ and only compose
 #   ONLY_CAPTURE=1  capture only
 #   QUALITY=n     ffmpeg JPG quality, 2 (best) to 31 (default 3)
-# The shopping set needs the playground's Auctionator mode; every capture is demo data, never ?data=real.
+# The AH panel pictures need the playground's Auctionator mode; every capture is demo data, never ?data=real.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
@@ -31,6 +30,7 @@ WANT=" $* "
 [[ "$WANT" == *" modes "* ]] && WANT="$WANT ledger goblinomics "   # slides reuse the window captures
 [[ "$WANT" == *" gold "* ]] && WANT="$WANT goblinomics "
 [[ "$WANT" == *" flip-steps "* ]] && WANT="$WANT sniper "
+[[ "$WANT" == *" ah-steps "* ]] && WANT="$WANT shopping "
 want() { [ "$WANT" = "  " ] || [[ "$WANT" == *" $1 "* ]]; }
 
 # The server sees only what the playground and compose.html load, never the rest of the checkout (.agb_local, saves).
@@ -196,20 +196,41 @@ capture() {
     boot "?locale=ruRU"; click $LOGO; win lang-ru
     boot "?locale=zhCN"; win lang-zh
   fi
-  # In game, cut out of the screenshot: the panel, its tabs and Open AGB, the world and other players masked away.
-  # The playground draws stand-in borders, buttons and fonts, so its panel does not look like the game.
-  if want ah-panel; then cp tools/readme/gallery/ah-panel-ingame.png "$CAP/ah-panel.png"; fi
-  if want shopping; then   # its own boot, last
+  if want ah-panel || want shopping || want ah-steps; then   # the panel beside Auctionator: its own boot, last
     if scripts/link-addons.sh >/dev/null 2>&1 && [ -e playground/addons/Auctionator ]; then
       boot "?addons=Auctionator"
       $P eval "document.querySelector('input[value=ah]').click()" >/dev/null; sleep 3
-      # right-click > Add to shopping list on panel rows, then the ribbon right of the X
-      for it in "Black Lotus" "Arcane Crystal" Icecap Mooncloth "Thorium Bar"; do tap "$it" 1 2; tap "Add to AGB Shopping List"; done
-      at "AGB.UI.AHPanelFrame().shopTab"
-      # the panel, its tabs and Open AGB, no Auctionator edges; the stage around them goes transparent (cutout kind)
-      raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(AGB.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/shopping.png"
+      F="AGB.UI.AHPanelFrame()"
+      tab() { at "(function() for _, b in ipairs($F.tabs) do if b.key == '$1' then return b end end end)()"; }
+      # the panel, its tabs and Open AGB, no Auctionator edges; the stage around them goes transparent (cutout)
+      panel() { sleep .5; raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=746:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask($F, 1814, 212)"),255,0)'" "$CAP/$1.png"; }
+      if want shopping; then   # right-click > Add to shopping list on panel rows, then the ribbon right of the X
+        tab bags
+        for it in "Black Lotus" "Arcane Crystal" Icecap Mooncloth "Thorium Bar"; do tap "$it" 1 2; tap "Add to AGB Shopping List"; done
+        at "$F.shopTab"; panel shopping
+      fi
+      if want ah-steps; then
+        tab bags; panel steps-ah-bags
+        # The auctioneer lists the demo's own auctions, so Undercut scan can search them: one press per item.
+        tab undercut
+        n=$(lua "local own, ids, n = {}, {}, 0
+          for i, r in ipairs($F.undercutRows) do
+            own[i] = { auctionID = 77700 + i, itemKey = { itemID = r.itemID, itemLevel = 0, itemSuffix = 0 }, quantity = r.qty, buyoutAmount = r.buyout, status = 0, timeLeftSeconds = r.left }
+            if not ids[r.itemID] then ids[r.itemID] = true; n = n + 1 end
+          end
+          C_AuctionHouse.GetOwnedAuctions = function() local t = {} for i, a in ipairs(own) do t[i] = a end return t end
+          C_AuctionHouse.CanCancelAuction = function() return true end
+          PG.fireEvent('OWNED_AUCTIONS_UPDATED'); return n")
+        sleep 1
+        for _ in $(seq "$n"); do at "$F.undercutScanBtn"; done
+        panel steps-ah-undercut
+      fi
+      if want ah-panel; then   # the same 90% buy price as the Sniper picture; Check price fills in how many to buy
+        lua "AGB.UI.Settings().sniperDefaultPct = 0.9; AGB.Data.Changed(); return 1" >/dev/null
+        tab flip; tap "Golden Sansam"; tap "Check price"; sleep 2; panel ah-panel
+      fi
     else
-      echo "SKIP shopping: Auctionator is not installed (set AGB_WOW_ADDONS, see playground/README.md)" >&2
+      echo "SKIP the AH panel pictures: Auctionator is not installed (set AGB_WOW_ADDONS, see playground/README.md)" >&2
     fi
   fi
 }

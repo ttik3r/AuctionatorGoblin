@@ -7546,6 +7546,12 @@ do
       check(view.page == "bags" and col == "vendor", "free up gold: the Bags page should show the item in its Vendor column, got " .. tostring(view.page) .. " / " .. tostring(col))
       goTo("Goblinomics", "goldmaking"); click(visibleButton("Plan"), "Plan after Bags"); tickSeconds(0.3)
     end
+    -- the note names the amount the limits scale to: the typed one, without the gold the sales free (AGB-687)
+    local investKept = db.settings.planInvest
+    type_(pv.box, "2g")
+    check(pv.result.freed > 0 and plain(pv.noteFull or ""):find("Scaled to " .. plain(U.CoinsShort(20000)) .. ":", 1, true),
+      "free up gold: the note should scale to the 2g typed: " .. plain(pv.noteFull or ""))
+    type_(pv.box, investKept and U.PlainMoney(investKept) or "")
     click(visibleButton(P.KINDS.stock.chip .. " " .. n), "stock chip off"); tickSeconds(0.3)
     check(db.settings.planKindsOff and db.settings.planKindsOff.stock and pv.result.freed == 0 and pv.result.kinds.stock == n,
       "free up gold: the Stock chip off hides the actions and their gold and keeps its count")
@@ -15900,7 +15906,30 @@ do
     dbS.scanDiff = { [house] = rings }
     SDf.version = SDf.version + 1
     A.ItemStats.Invalidate(); mv:Select(items()[1].key); tickSeconds(0.3)
-    check(visibleTexts():find("(inferred, ", 1, true), "Market footer lacks the scan speed with its confidence")
+    check(visibleTexts():find(" a day (inferred, ", 1, true), "Market footer lacks the sales a day with their confidence")
+    -- AGB-719: a search of the item at the AH shows its price wall in the tooltip's Sell speed line
+    local AH, wasOpen, cfg = C_AuctionHouse, AuctionHouseFrame:IsShown(), A.Tooltip.Config()
+    local id = items()[1].itemID or tonumber(items()[1].key)
+    local savedN, savedInfo, savedMode = AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo, cfg.lines.rateSpeed
+    local rows = { { unitPrice = 90, quantity = 1, numOwnerItems = 0 }, { unitPrice = 120, quantity = 1000000, numOwnerItems = 0 } }
+    AH.GetNumCommoditySearchResults = function() return #rows end
+    AH.GetCommoditySearchResultInfo = function(_, i) return rows[i] end
+    if not wasOpen then AuctionHouseFrame:Show(); PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.3) end
+    cfg.lines.rateSpeed = "always"
+    local undoPost = itemPostCall()
+    local function tip()
+      hover(function() GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink(("|cffffffff|Hitem:%d::::::::|h[Item]|h|r"):format(id)) end, 0.3)
+      local t = tipText(); GameTooltip:Hide(); return t
+    end
+    local before = tip()
+    check(before:find(" a day (inferred, ", 1, true) and not before:find("Price wall", 1, true), "before a search the tooltip shows sales a day and no wall: " .. before)
+    PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id); tickSeconds(0.2)
+    local after = tip()
+    check(after:find("Price wall", 1, true) and after:find("1,?000,?000 at "), "after a search the tooltip lacks the price wall: " .. after)
+    undoPost(); cfg.lines.rateSpeed = savedMode
+    AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo = savedN, savedInfo
+    if not wasOpen then AuctionHouseFrame:Hide(); PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2) end
+    checkNoErrors("price wall tooltip")
     mv:Select(selBefore)
   end
 

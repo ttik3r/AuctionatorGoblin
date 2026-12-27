@@ -59,7 +59,7 @@ return {
       P.eq(cell(P, kRow, list, "trustScore"), lv.label .. " " .. known.trust.score, "the Trust cell has the level and score")
       local tip = P.hover(kRow)
       P.expect(tip and tip:find("Known by: ", 1, true), "the tooltip lists who knows it", tip)
-      P.expect(tip and tip:find("Trust: " .. lv.label .. " (" .. known.trust.score .. "/100)", 1, true), "and the Trust with its checks", tip)
+      P.expect(tip and tip:find("Trust  " .. lv.label .. " " .. known.trust.score .. "/100", 1, true), "and the Trust with its checks", tip)
       P.unhover()
     end
     for _, r in ipairs(page.rows) do
@@ -83,7 +83,7 @@ return {
     P.eq(cell(P, uRow, list, "recipePrice"), P.Ids.plain(U.CoinsShort(PRICE)), "the Recipe cell has the price")
     P.expect(cell(P, uRow, list, "payback"):find("^" .. un.payback .. " craft"), "the Pays back cell counts crafts", cell(P, uRow, list, "payback"))
     local tip = P.hover(uRow)
-    P.expect(tip and tip:find("Unlearned", 1, true) and tip:find("Recipe costs " .. P.Ids.plain(U.CoinsShort(PRICE)), 1, true), "the tooltip says what the recipe costs", tip)
+    P.expect(tip and tip:find("Unlearned", 1, true) and tip:find("Recipe price  " .. P.Ids.plain(U.Coins(PRICE, true)), 1, true), "the tooltip says what the recipe costs", tip)
     P.unhover()
     for _, r in ipairs(page:PlanCrafts()) do
       if r.unlearned then P.expect(false, "the Plan weighs an unlearned craft") break end

@@ -29,11 +29,10 @@
 -- its scan turnover per unit-day as lambda0, still capped at PRIOR_SALES; the chance then carries `speed` (the
 -- ScanDiff entry) and, with no postings of yours, scanOnly = true and the "inferred" badge.
 -- The scans' chance (SC.ScanChance): a unit posted at or under the lowest is first in the queue, so it sells when the
--- market clears a unit. The market clears w x DealMath.MARKET_SHARE x prior x listed units a day (listed: the newest
--- scan's units, at least 1; w = pairs / ScanDiff.HIGH_PAIRS, at most 1, so a speed read from few scans counts less),
--- chance = DealMath.Sold(that, T/24, 1, listed), the Plan's model of one unit, at most SCAN_CAP (the scans see
--- expiries and cancels as units cleared). None when the newest scan is over SCAN_FRESH_DAYS old: the listing it
--- counted may be gone.
+-- market takes a unit. The market takes w x prior x listed units a day (listed: the newest scan's units, at least 1;
+-- w = pairs / ScanDiff.HIGH_PAIRS, at most 1, so a speed read from few scans counts less), chance =
+-- DealMath.Sold(that, T/24, 1, listed), the Plan's model of one unit, at most SCAN_CAP (the sales are inferred). None
+-- when the newest scan is over SCAN_FRESH_DAYS old: the listing it counted may be gone.
 --   No postings of yours: the chance is the scans' (else the one-sale prior above).
 --   Under SMALL_SAMPLE sold: your chance (the prior above, lower bound) and the scans' blend, yours weighted
 --   closed / (closed + DealMath.OWN_K), as the Plan weighs your own chance against the market's; each unsold
@@ -301,8 +300,8 @@ function SC.VersionShare(itemID, vk, b)
   return 1 / n
 end
 
--- The item's scan speed read for one version: the same turnover (the part of the listed units that clears), over its
--- share of the units listed. Kept per build.
+-- The item's scan speed read for one version: the same turnover (the part of the listed units that sells), over its
+-- share of the units listed and sold. Kept per build.
 local function versionSpeed(itemID, vk, speed, b)
   local shares = b.shares
   if not shares then shares = {}; b.shares = shares end
@@ -310,7 +309,8 @@ local function versionSpeed(itemID, vk, speed, b)
   if not v or v.of ~= speed then
     local copy = {}
     for k, x in pairs(speed) do copy[k] = x end
-    copy.listed = (speed.listed or 0) * SC.VersionShare(itemID, vk, b)
+    local share = SC.VersionShare(itemID, vk, b)
+    copy.listed, copy.sales = (speed.listed or 0) * share, speed.sales and speed.sales * share
     v = { of = speed, speed = copy }
     shares[vk] = v
   end
@@ -369,7 +369,7 @@ function SC.ScanChance(s, hours, now)
   local DM = A.DealMath
   local listed = s.listed or 0
   local w = math.min(1, (s.pairs or 0) / A.ScanDiff.HIGH_PAIRS)
-  local p = DM.Sold(w * DM.MARKET_SHARE * s.prior * math.max(listed, 1), (hours or SC.HORIZON_HOURS) / 24, 1, listed)
+  local p = DM.Sold(w * s.prior * math.max(listed, 1), (hours or SC.HORIZON_HOURS) / 24, 1, listed)
   return math.min(SC.SCAN_CAP, p)
 end
 

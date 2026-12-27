@@ -65,7 +65,8 @@ return {
         P.eq(P.Ids.plain(row.label:GetText()), d[1], "its label is just '" .. d[1] .. "'")
         P.hover(row)
         local ls = tip(P)
-        P.expect(GameTooltip:IsShown() and ls[1] == d[2], "pointing at '" .. d[1] .. "' says '" .. d[2] .. "'", table.concat(ls, " | "))
+        P.expect(GameTooltip:IsShown() and #ls == 2 and ls[1] == d[1] and ls[2] == d[2],
+          "pointing at '" .. d[1] .. "' is titled so and says '" .. d[2] .. "'", table.concat(ls, " | "))
         P.unhover()
       end
     end

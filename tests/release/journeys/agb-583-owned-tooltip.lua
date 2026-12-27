@@ -40,7 +40,7 @@ local function ownedRows()
       for key, word in pairs(WORD) do if spec:find(key, 1, true) then return word end end
       return "[?]"
     end))
-    if text:find("^Owned") then on = true elseif on and not text:find("^    ") then break end
+    if text:find("^  Owned") then on = true elseif on and not text:find("^      ") then break end
     if on then out[#out + 1] = text .. " | " .. bare(ln.right) end
   end
   return out
@@ -83,7 +83,7 @@ return {
     hoverItem(P, LINEN)
     local rows = ownedRows()
     if not P.expect(#rows == 4, "the block is the header and three rows, one for each holder", table.concat(rows, " // ")) then return end
-    P.eq(rows[1], "Owned | 27", "the header's total is on the right: 6 + 14 + 1 + 6 on the AH")
+    P.eq(rows[1], "  Owned | 27", "the header's total is on the right: 6 + 14 + 1 + 6 on the AH")
     P.expect(rows[2]:find(short(me), 1, true), "the character you play comes first", rows[2])
     P.expect(rows[2]:find("[bags]4 [bank]2 | 6", 1, true) and not rows[2]:find("[mail]", 1, true) and not rows[2]:find("[ah]", 1, true),
       "its row has its bags and bank and no icon for mail or the AH", rows[2])
@@ -95,7 +95,7 @@ return {
     P.step("every holder's name is in its class colour, after its class icon")
     for _, c in ipairs({ me, alt1, alt2 }) do
       local ln
-      for _, l in ipairs(GameTooltip._lines) do if l.text:find("^    ") and l.text:find(short(c), 1, true) then ln = l end end
+      for _, l in ipairs(GameTooltip._lines) do if l.text:find("^      ") and l.text:find(short(c), 1, true) then ln = l end end
       P.expect(ln and ln.text:find("UI-CharacterCreate-Classes", 1, true) and ln.text:find("|c%x%x%x%x%x%x%x%x" .. short(c) .. "|r"),
         short(c) .. " has its class icon and a name in colour", ln and ln.text)
     end

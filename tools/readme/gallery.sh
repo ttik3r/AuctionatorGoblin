@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# The CurseForge gallery: 1920x1080 JPGs of the real add-on (playground, generated demo data only, except ah-panel: an
-# in-game screenshot, tools/readme/gallery/ah-panel-ingame.png) on the dark brand tile with a gold frame, each with the
-# title and line from tools/readme/gallery/shots.json.
+# The CurseForge gallery: 1920x1080 JPGs of the real add-on (playground, generated demo data only) on the dark
+# brand tile with a gold frame, each with the title and line from tools/readme/gallery/shots.json.
 # Needs: python3, playwright-cli, ffmpeg, jq, nc, network (art + wasmoon), the brand fonts in tools/readme/.cache/
-# (bun tools/readme/brand.ts), and Auctionator linked for shopping (scripts/link-addons.sh).
+# (bun tools/readme/brand.ts), and Auctionator linked for the AH panel (scripts/link-addons.sh).
 #
 # Usage: tools/readme/gallery.sh [slug ...]      (no slug: all of shots.json)
 #   P=cmd         the browser command (default playwright-cli -s=agb-gallery; P=playwright-cli is the nameless session)
@@ -11,7 +10,7 @@
 #   SKIP_CAPTURE=1  reuse the captures in tools/readme/.cache/gallery/ and only compose
 #   ONLY_CAPTURE=1  capture only
 #   QUALITY=n     ffmpeg JPG quality, 2 (best) to 31 (default 3)
-# The shopping set needs the playground's Auctionator mode; every capture is demo data, never ?data=real.
+# The AH panel pictures need the playground's Auctionator mode; every capture is demo data, never ?data=real.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
@@ -29,7 +28,9 @@ done
 mkdir -p "$CAP" "$OUT"
 WANT=" $* "
 [[ "$WANT" == *" modes "* ]] && WANT="$WANT ledger goblinomics "   # slides reuse the window captures
-[[ "$WANT" == *" gold "* ]] && WANT="$WANT goblinomics crafts "
+[[ "$WANT" == *" gold "* ]] && WANT="$WANT goblinomics "
+[[ "$WANT" == *" flip-steps "* ]] && WANT="$WANT sniper "
+[[ "$WANT" == *" ah-steps "* ]] && WANT="$WANT shopping "
 want() { [ "$WANT" = "  " ] || [[ "$WANT" == *" $1 "* ]]; }
 
 # The server sees only what the playground and compose.html load, never the rest of the checkout (.agb_local, saves).
@@ -112,7 +113,7 @@ at()    { local xy; xy=$(lua "return GAL_pt($1)"); [ -n "$xy" ] || { echo "no fr
 tap()   { local xy; xy=$(lua "return GAL_text('$1', ${2:-1})"); [ "$xy" != none ] || { echo "no '$1' on screen" >&2; exit 1; }; click $xy ${3:-}; }
 typein() {   # type into an edit box, replacing what it held
   at "$1"
-  for _ in 1 2 3 4 5 6 7 8; do $P eval "pg.key('Backspace')" >/dev/null; done
+  for _ in $(seq 16); do $P eval "pg.key('Backspace')" >/dev/null; done
   local i; for ((i = 0; i < ${#2}; i++)); do $P eval "pg.char('${2:i:1}')" >/dev/null; done
   $P eval "pg.key('Enter')" >/dev/null; sleep .8
 }
@@ -160,13 +161,12 @@ capture() {
   click $LOGO                                                            # Goblinomics
   if want goblinomics; then at "$V.tradeTabs.plan"; tap "Craft and sell"; win goblinomics; fi   # a row and why it is there
   if want activity; then at "$V.tradeTabs.activity"; win activity; fi
-  if want crafts; then at "$V.tradeTabs.crafts"; win crafts; fi
   if want results; then at "$V.tradeTabs.stats"; tap Results; win results; fi
   if want sniper; then   # the demo dips sit at 72-84% of usual, so the buy price goes to 90% (Settings > Goblinomics > Sniper)
     lua "AGB.UI.Settings().sniperDefaultPct = 0.9; AGB.Data.Changed(); return 1" >/dev/null
     at "$V.tradeTabs.snipe"
     typein "$V.pages.goldmaking.minProfitBox" 1s; typein "$V.pages.goldmaking.maxPriceBox" 50g
-    raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "crop=1928:985:310:185,format=rgb24" -map_metadata -1 "$CAP/sniper.png"   # down to the deals you bought, not the empty scan list
+    raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -vf "crop=1928:950:310:185,format=rgb24" -map_metadata -1 "$CAP/sniper.png"   # down to the deals you bought, not the empty scan list
   fi
   if want disenchant; then at "$V.tradeTabs.bags"; lua "AGB.UI.OpenDisenchant(); return 1" >/dev/null; sleep 1.5
     de="AGBDEButton:GetParent():GetParent()"
@@ -178,6 +178,15 @@ capture() {
       "[0]split[a][b];[a]crop=iw:$cut0:0:0[t];[b]crop=iw:ih-$cut1:0:$cut1[u];[t][u]vstack,format=rgb24" -map_metadata -1 "$CAP/de.png"
     mv "$CAP/de.png" "$CAP/disenchant.png"
     lua "AGB.UI.CloseDisenchant(); return 1" >/dev/null; fi
+  # The step pictures follow one item: Solid Dynamite from Plan to sold, Golden Sansam from a deal to its flip profit.
+  if want craft-steps; then
+    at "$V.tradeTabs.plan"; tap "Solid Dynamite"; win steps-plan
+    at "$V.tradeTabs.crafts"; tap "Solid Dynamite"; lua "AGB.UI.GetWindow():SetSize(700, 600) return 1"; sleep 1
+    raw; cp "$CAP/raw.png" "$CAP/steps-craft.png"; lua "AGB.UI.GetWindow():SetSize(960, 600) return 1"; sleep 1   # narrower, so its text stays readable in a strip
+    at "$V.tradeTabs.activity"; typein "$V.pages.activity.searchBox" "Solid Dynamite"; win steps-sold
+  fi
+  if want flip-steps; then at "$V.tradeTabs.activity"; typein "$V.pages.activity.searchBox" "Golden Sansam"; win steps-flip; fi
+  if want bags-steps; then at "$V.tradeTabs.bags"; tap "Sell action"; win steps-bags; fi
   if want tooltips; then
     $P eval "pg.slash('/agb kept Black Lotus')" >/dev/null; sleep 1
     lua "AGB.UI.GetWindow():Hide(); return 1" >/dev/null; sleep .8   # the tooltips sit on the bare stage
@@ -187,20 +196,41 @@ capture() {
     boot "?locale=ruRU"; click $LOGO; win lang-ru
     boot "?locale=zhCN"; win lang-zh
   fi
-  # In game, cut out of the screenshot: the panel, its tabs and Open AGB, the world and other players masked away.
-  # The playground draws stand-in borders, buttons and fonts, so its panel does not look like the game.
-  if want ah-panel; then cp tools/readme/gallery/ah-panel-ingame.png "$CAP/ah-panel.png"; fi
-  if want shopping; then   # its own boot, last
+  if want ah-panel || want shopping || want ah-steps; then   # the panel beside Auctionator: its own boot, last
     if scripts/link-addons.sh >/dev/null 2>&1 && [ -e playground/addons/Auctionator ]; then
       boot "?addons=Auctionator"
       $P eval "document.querySelector('input[value=ah]').click()" >/dev/null; sleep 3
-      # right-click > Add to shopping list on panel rows, then the ribbon right of the X
-      for it in "Black Lotus" "Arcane Crystal" Icecap Mooncloth "Thorium Bar"; do tap "$it" 1 2; tap "Add to AGB Shopping List"; done
-      at "AGB.UI.AHPanelFrame().shopTab"
-      # the panel, its tabs and Open AGB, no Auctionator edges; the stage around them goes transparent (cutout kind)
-      raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=626:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask(AGB.UI.AHPanelFrame(), 1814, 212)"),255,0)'" "$CAP/shopping.png"
+      F="AGB.UI.AHPanelFrame()"
+      tab() { at "(function() for _, b in ipairs($F.tabs) do if b.key == '$1' then return b end end end)()"; }
+      # the panel, its tabs and Open AGB, no Auctionator edges; the stage around them goes transparent (cutout)
+      panel() { sleep .5; raw; ffmpeg -loglevel error -y -i "$CAP/raw.png" -map_metadata -1 -vf "crop=746:1136:1814:212,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if($(lua "return GAL_mask($F, 1814, 212)"),255,0)'" "$CAP/$1.png"; }
+      if want shopping; then   # right-click > Add to shopping list on panel rows, then the ribbon right of the X
+        tab bags
+        for it in "Black Lotus" "Arcane Crystal" Icecap Mooncloth "Thorium Bar"; do tap "$it" 1 2; tap "Add to AGB Shopping List"; done
+        at "$F.shopTab"; panel shopping
+      fi
+      if want ah-steps; then
+        tab bags; panel steps-ah-bags
+        # The auctioneer lists the demo's own auctions, so Undercut scan can search them: one press per item.
+        tab undercut
+        n=$(lua "local own, ids, n = {}, {}, 0
+          for i, r in ipairs($F.undercutRows) do
+            own[i] = { auctionID = 77700 + i, itemKey = { itemID = r.itemID, itemLevel = 0, itemSuffix = 0 }, quantity = r.qty, buyoutAmount = r.buyout, status = 0, timeLeftSeconds = r.left }
+            if not ids[r.itemID] then ids[r.itemID] = true; n = n + 1 end
+          end
+          C_AuctionHouse.GetOwnedAuctions = function() local t = {} for i, a in ipairs(own) do t[i] = a end return t end
+          C_AuctionHouse.CanCancelAuction = function() return true end
+          PG.fireEvent('OWNED_AUCTIONS_UPDATED'); return n")
+        sleep 1
+        for _ in $(seq "$n"); do at "$F.undercutScanBtn"; done
+        panel steps-ah-undercut
+      fi
+      if want ah-panel; then   # the same 90% buy price as the Sniper picture; Check price fills in how many to buy
+        lua "AGB.UI.Settings().sniperDefaultPct = 0.9; AGB.Data.Changed(); return 1" >/dev/null
+        tab flip; tap "Golden Sansam"; tap "Check price"; sleep 2; panel ah-panel
+      fi
     else
-      echo "SKIP shopping: Auctionator is not installed (set AGB_WOW_ADDONS, see playground/README.md)" >&2
+      echo "SKIP the AH panel pictures: Auctionator is not installed (set AGB_WOW_ADDONS, see playground/README.md)" >&2
     fi
   fi
 }

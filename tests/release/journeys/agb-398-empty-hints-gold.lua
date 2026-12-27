@@ -13,8 +13,9 @@ return {
     st.planMinProfit = 9999990000
     P.view().pages.goldmaking:RefreshPlan(); P.wait(5); P.view().pages.goldmaking:RefreshPlan()
     local text = pv.list.empty:GetText() or ""
-    P.expect(text:find("\n" .. A.L["Current min profit: %s"]:format(A.Util.CoinsShort(9999990000)), 1, true) ~= nil,
+    P.expect(text:find("\n" .. A.L["Lower Min profit to see smaller deals (now %s)."]:format(A.Util.CoinsShort(9999990000)), 1, true) ~= nil,
       "a second line shows the current min profit: " .. text)
+    P.expect(#pv.result.actions == 0 and pv.result.small > 0, "the minimum left every action out")
     P.look("plan under min profit", { P.window() })
     st.planMinProfit = nil
     P.view().pages.goldmaking:RefreshPlan()

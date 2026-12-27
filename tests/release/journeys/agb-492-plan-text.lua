@@ -5,12 +5,8 @@
 local function planView(P) return P.view().pages.goldmaking.planView end
 local function plain(P, s) return P.Ids.plain(s or "") end
 
-local function rowFor(P, pv, a)
-  for _, c in ipairs(P.all({ kind = "Button", within = pv.list.frame })) do
-    local d = c.f.data
-    if d == a or (d and d.action == a) then return c.f end
-  end
-end
+-- the action's row, wheeled into view: what the player holds (Stock, AGB-688) fills the first screen of the list
+local function rowFor(P, pv, a) return P.listRow(pv.list, function(row) return row.data == a end) end
 
 local function auctionatorPrices(P, id, o)
   local D = P.PG.data
@@ -121,7 +117,12 @@ return {
         facts = facts + 1
         P.expect(#fact <= 60, a.kind .. ": each fact is short (" .. #fact .. " characters): " .. fact)
       end
-      P.expect(facts >= 2 and facts <= 4, a.kind .. ": the reason is 2 to 4 facts, not a sentence: " .. why)
+      if a.way == "vendor" and not Auctionator.API.v1.GetAuctionPriceByItemID("journey", a.itemID) then
+        -- a vendor sale of something the AH has no price for (AGB-688): what the vendor pays is all there is to say
+        P.eq(why, "A vendor pays " .. plain(P, A.Util.CoinsShort(a.frees)), "stock with no AH price: the reason is the vendor's pay")
+      else
+        P.expect(facts >= 2 and facts <= 4, a.kind .. ": the reason is 2 to 4 facts, not a sentence: " .. why)
+      end
       P.expect(not why:find("sells within", 1, true) and not why:find("within 2 days", 1, true), a.kind .. ": the sell chance is the SELLS column's, not the reason's: " .. why)
       P.expect(not why:find(string.format("%d%% ", math.floor((a.chance or 0) * 100 + 0.5)), 1, true) or a.kind == "crates", a.kind .. ": the chance to sell is not repeated: " .. why)
     end

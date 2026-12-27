@@ -112,10 +112,20 @@ local function itemRow(P, id)
   for _, r in ipairs(rows(P)) do if r:find(name, 1, true) and r:find("%", 1, true) then return r end end
 end
 
+-- AGB-682: the topic header over the lines, each line indented under it.
+local function under(P, head, label)
+  local at
+  for _, ln in ipairs(GameTooltip._lines or {}) do
+    local text = (ln.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    if text == head then at = true elseif at and text:find(label, 1, true) then return text:find("^  ") ~= nil end
+  end
+  return false
+end
+
 return {
   name = "agb-545-gather-tooltips",
   title = "A player hovers a mob they skinned, a herb node and an ore vein they gathered and reads what each gave, sets lines to wait for Shift, and turns one off",
-  covers = { "agb-545-skinning-herbs-mining-tooltips", "agb-0.1.6-settings-odd-row", "agb-node-plain-value" },
+  covers = { "agb-545-skinning-herbs-mining-tooltips", "agb-0.1.6-settings-odd-row", "agb-node-plain-value", "agb-682-tooltip-headers" },
   features = { "What gets counted" },
   boot = { pro = false, data = "empty" },
   run = function(P)
@@ -158,6 +168,7 @@ return {
     local mob = A.Farming.OwnMob(A.DB.Get(), BOAR, time())
     if not P.expect(mob and mob.kills == 3 and mob.skinned == 2, "the boar has three kills, two skinned", mob and (mob.kills .. " kills")) then return end
     P.expect(rowWith(P, "Per kill"), "a Per kill row", P.tooltip())
+    P.expect(under(P, "AGB Mobs", "Per kill"), "the mob lines are indented under an AGB Mobs header", P.tooltip())
     local skin = rowWith(P, "Skinning")
     P.expect(skin and skin:find("(2 skinned)", 1, true) and skin:find(money(mob.skins[LEATHER].value / 2), 1, true),
       "a Skinning row with the value of a skinned corpse and the corpses skinned", skin or P.tooltip())
@@ -172,6 +183,7 @@ return {
     local per = rowWith(P, "Per gather")
     P.expect(per and per:find(money(node.perGather), 1, true) and per:find("(3 gathers)", 1, true),
       "a Per gather row with the average and the gathers", per or P.tooltip())
+    P.expect(under(P, "AGB Nodes", "Per gather"), "the node lines are indented under an AGB Nodes header", P.tooltip())
     local dreamfoil = itemRow(P, DREAMFOIL)
     P.expect(dreamfoil and dreamfoil:find("100%", 1, true) and dreamfoil:find(money(node.items[DREAMFOIL].value / 3), 1, true),
       "the dreamfoil came on every gather, its share of a gather right", dreamfoil or P.tooltip())

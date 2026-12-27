@@ -66,7 +66,7 @@ return {
     P.eq(cell(P, sub, list, "profit"), P.Ids.plain(U.CoinsShort(PRICE[6451])), "its market value per unit stands under Profit")
     P.eq(cell(P, sub, list, "who"), "", "its other cells are empty")
     local tip = P.hover(sub)
-    P.expect(tip and tip:find("Market value: " .. P.Ids.plain(U.Coins(PRICE[6451], true)) .. " each", 1, true), "its tooltip gives the value per unit", tip)
+    P.expect(tip and tip:find("Market value  " .. P.Ids.plain(U.Coins(PRICE[6451], true)), 1, true), "its tooltip gives the value per unit", tip)
     P.unhover()
 
     P.step("sorting by Profit and by Recipe keeps each item row under its recipe")

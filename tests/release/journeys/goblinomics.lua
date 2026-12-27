@@ -196,11 +196,25 @@ return {
       P.expect(P.text() ~= quickText, "the summary changes with the horizon")
       P.see("back within 7 days")
       P.click("Quick")
-      P.see("back within 2 days")
+      P.see("back within 2-3 days", "the summary names the windows: 2 days, and 3 for the slowest action")
       P.type(dp.planView.box.edit or dp.planView.box, "2g", { enter = true })
       P.eq(A.DB.Get().settings.planInvest, 20000, "an Invest of 2g is saved in copper")
-      P.see("Nothing fits 2", "the summary names the typed amount: no action stays under a quarter of it")
+      -- AGB-688: what a vendor pays more for frees gold, which joins the 2g; AGB-687: the limits scale to the 2g typed
+      local res = dp.planView.result
+      local function drawn(pattern) return oneLine(P.text()):find(pattern) end
+      local function coins(c) return P.Ids.plain(A.Util.CoinsShort(c)):gsub("%p", "%%%0") end
+      P.expect(res.freed > 0, "the player holds items a vendor pays more for")
+      P.expect(drawn("of " .. coins(20000 + res.freed) .. " in,"), "the summary names the 2g and the gold the sales free as one amount")
+      P.expect(drawn(coins(res.freed) .. " freed"), "and says how much of it the sales free")
+      for _, a in ipairs(res.steps) do
+        P.expect(a.gold <= (20000 + res.freed) * (a.over and 0.5 or 0.25), "a funded action takes over its share of the amount: " .. tostring(a.itemName))
+      end
+      P.expect(drawn("%d unused: %d+ over what is left"), "the banner says why the rest stays unused")
       P.look("plan 2g")
+      P.size(1400, 900)
+      P.expect(drawn("Scaled to 2 ?:"), "a wide window has room to say the limits scale to the 2g typed")
+      P.look("plan 2g, wide")
+      P.size(960, 588)
 
       P.step("Open Sniper from the no-scan banner")
       P.click("Open Sniper")
@@ -216,19 +230,18 @@ return {
   {
     name = "goblinomics-plan-min-profit",
     title = "A Goblinomics player types a Min profit on the Plan and the small actions leave it, then takes it off",
-    covers = { "agb-318-plan-min-profit" },
+    covers = { "agb-318-plan-min-profit", "agb-720-plan-banner" },
     features = { "Goblinomics tools" },
     boot = { pro = true },
     run = function(P)
       local A = P.A
       local plain = P.Ids.plain
-      -- the actions on screen (funded rows and the ones past the budget), with their profit if everything sells
+      -- every action of the list, wheeled through (funded rows and the ones past the budget)
       local function planRows(pv)
         local out = {}
-        for _, c in ipairs(P.all({ kind = "Button", within = pv.list.frame })) do
-          local d = c.f.data
-          if d and d.profit and not d.divider then out[#out + 1] = d end
-        end
+        P.listRow(pv.list, function(row)
+          if row.data.profit and not row.data.divider then out[#out + 1] = row.data end
+        end)
         return out
       end
 
@@ -275,6 +288,7 @@ return {
       P.textSize("largest")
       P.see("under Min profit", "the note keeps its Min profit count")
       P.expect(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "the plan summary is not cut off: " .. plain(pv.summary:GetText() or ""))
+      P.expect(oneLine(P.text()):find("%d unused: %d+ under Min profit 3"), "the banner still says why gold stays unused")
       P.look("plan with a minimum, smallest")
       P.textSize("normal")
       P.size(960, 588)
@@ -426,9 +440,9 @@ return {
         return n
       end
 
-      P.step("the player keeps to buying: Disenchant, Vendor and Crafts are off")
+      P.step("the player keeps to buying: Disenchant, Vendor, Crafts and Bags (selling what he holds) are off")
       P.game("modules off in the saved settings", function()
-        for _, m in ipairs({ "disenchant", "vendor", "crafts" }) do A.Modules.Set(m, false) end
+        for _, m in ipairs({ "disenchant", "vendor", "crafts", "bags" }) do A.Modules.Set(m, false) end
       end)
 
       P.step("Auctionator holds prices for six items on the player's list")
@@ -884,7 +898,7 @@ return {
 
       P.step("only Sniper on, and no scan yet")
       P.game("modules off in the saved settings", function()
-        for _, m in ipairs({ "disenchant", "vendor", "crafts" }) do A.Modules.Set(m, false) end
+        for _, m in ipairs({ "disenchant", "vendor", "crafts", "bags" }) do A.Modules.Set(m, false) end
       end)
       P.open("snipe")
       P.open("plan")
@@ -940,9 +954,9 @@ return {
         return ""
       end
 
-      P.step("the player keeps to buying: Disenchant, Vendor and Crafts are off")
+      P.step("the player keeps to buying: Disenchant, Vendor, Crafts and Bags (selling what he holds) are off")
       P.game("modules off in the saved settings", function()
-        for _, m in ipairs({ "disenchant", "vendor", "crafts" }) do A.Modules.Set(m, false) end
+        for _, m in ipairs({ "disenchant", "vendor", "crafts", "bags" }) do A.Modules.Set(m, false) end
       end)
       P.step("Auctionator sees one real dip")
       -- usual 28g, 15g today, steady for two weeks, about four units a day leave short listings

@@ -465,7 +465,7 @@ say(string.format("addons_smoke (%s): boot %.2f s; %d prices; tab texts Shopping
   #PG.warnOrder))
 if not realRun then for _, w in ipairs(PG.warnOrder) do say("  warning: " .. w) end end
 -- Generated data is small and fixed. Real saves grow with play, so they get more room: the maintainer's saves took
--- about 3 s of add-on time from 0.1.5 to 0.1.8 on a busy machine.
+-- about 3 s of add-on time from 0.1.5 to 0.2.0 on a busy machine.
 check(bootT < (realRun and 5 or 3), string.format("boot took %.2f s", bootT))
 if realRun then os.exit(#failures > 0 and 1 or 0) end
 

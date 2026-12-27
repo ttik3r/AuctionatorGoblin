@@ -132,7 +132,7 @@ return {
       local tip = P.hover(deRow)
       local data = deRow.data
       -- the value after the cut, as a label and amount row (AGB-690)
-      local want = A.L["DE value at the %s"]:format(data.ah == "blackwater" and A.L["Blackwater"] or A.L["faction AH"]) .. "  " .. coins(data.de)
+      local want = A.L["DE value at the %s, net"]:format(data.ah == "blackwater" and A.L["Blackwater"] or A.L["faction AH"]) .. "  " .. coins(data.de)
       P.expect(tip and plain(tip):find(want, 1, true), "its tooltip gives the Disenchant value, " .. want, tip)
       P.expect(tip and not cutWording(plain(tip)), "and not 'after the cut'", tip)
       P.unhover()

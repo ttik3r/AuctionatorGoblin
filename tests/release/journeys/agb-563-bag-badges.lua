@@ -46,7 +46,7 @@ end
 return {
   name = "agb-563-bag-badges",
   title = "A player turns on bag badges and reads how Bags would sell each item on the game's bags, its bank, Baganator and BetterBags",
-  covers = { "agb-563-bag-badges" },
+  covers = { "agb-563-bag-badges", "agb-699-badge-font" },
   features = { "Selling", "Setup, profiles and settings", "Commands and bug reports" },
   boot = { pro = false },
   run = function(P)
@@ -58,6 +58,13 @@ return {
 
     -- The badge text on a game button, nil when it has none showing.
     local function badge(btn) local fs = btn.agbBadge; return fs and fs:IsShown() and fs:GetText() or nil end
+    -- AGB-699: the badge's font is 20% smaller than the small number font, with a thick outline.
+    local function smallBold(fs, where)
+      local _, base = UIParent:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall"):GetFont()
+      local _, size, flags = fs:GetFont()
+      P.expect(size and base and math.abs(size - 0.8 * base) < 0.01, where .. ": the badge font is 20% smaller", ("%s of %s"):format(tostring(size), tostring(base)))
+      P.eq(flags, "THICKOUTLINE", where .. ": with a thick outline")
+    end
     -- The buttons of the game's bags that hold item `id`.
     local function buttons(id)
       local out = {}
@@ -215,6 +222,8 @@ return {
     P.expect(r == 1 and math.abs(g - 0.82) < 0.01 and b == 0, "AH is in the Bags page's gold", ("%s %s %s"):format(r, g, b))
     P.eq(registered, 1, "Baganator got one corner widget")
     P.eq(badge(betterItems[1].button), "AH", "the BetterBags button drawn before the badges went on has its badge")
+    smallBold(first.agbBadge, "the game's bags")
+    smallBold(betterItems[1].button.agbBadge, "BetterBags")
     P.look("Bags page with badges on the game's bags")
 
     P.step("Keep an item on the Bags page: its badge reads K")
@@ -246,6 +255,7 @@ return {
     end
     P.eq(badge(bankButtons[2]), "V", "a vendor item in the bank reads V")
     P.eq(badge(bankButtons[3]), "DE", "a disenchant item in the bank reads DE")
+    smallBold(bankButtons[2].agbBadge, "the bank")
     P.look("Bank open with badges")
 
     P.step("The Bags card picks the corner")
@@ -280,6 +290,7 @@ return {
       end
       local shown, text = draw(STRONG_AH)
       P.expect(shown and text == "AH", "a valuable item reads AH on Baganator's button", tostring(text))
+      smallBold(fs, "Baganator")
       shown, text = draw(VENDOR)
       P.expect(shown and text == "V", "a vendor item reads V", tostring(text))
       shown, text = draw(DE)

@@ -106,7 +106,7 @@ return {
     P.eq(f.payback, math.ceil(15000 / (fProfit - arcProfit)), "days of cooldown profit to pay the recipe")
     P.eq(cell(P, fire, list, "payback"), f.payback .. (f.payback == 1 and " day" or " days"), "the Pays back cell")
     local tip = P.hover(fire)
-    P.expect(tip and tip:find("Recipe costs " .. P.Ids.plain(U.Coins(15000, true)), 1, true), "the tooltip has the price", tip)
+    P.expect(tip and tip:find("Recipe price  " .. P.Ids.plain(U.Coins(15000, true)), 1, true), "the tooltip has the price", tip)
     P.expect(tip and tip:find("Shares its cooldown with Transmute: Arcanite, so only the gain over it counts", 1, true), "and the shared cooldown", tip)
     P.expect(tip and tip:find("Pays for itself after " .. f.payback .. " days of cooldown profit", 1, true), "and the days it pays back in", tip)
     P.unhover()
@@ -132,7 +132,7 @@ return {
         if d == mi then P.expect(shown[i - 1] == mi.childOf, "the item row sits right under its recipe") end
       end
       local itip = P.hover(moonItem)
-      P.expect(itip and itip:find("Market value: " .. P.Ids.plain(U.Coins(PRICE[14342], true)) .. " each", 1, true), "its tooltip has the price each", itip)
+      P.expect(itip and itip:find("Market value  " .. P.Ids.plain(U.Coins(PRICE[14342], true)), 1, true), "its tooltip has the price each", itip)
       P.unhover()
     end
     local fireItem, fi = itemRow(function(r) return r.recipeItemID == EARTH end)
@@ -159,7 +159,7 @@ return {
     P.eq(t.perDay, arcProfit, "and its profit per day")
     P.eq(cell(P, tRow, list, "who"), "Cassiel", "whose cooldown it is")
     tip = P.hover(tRow)
-    P.expect(tip and tip:find("Recipes sharing this cooldown: 3 (the best is shown)", 1, true), "the tooltip says three recipes share it", tip)
+    P.expect(tip and tip:find("Recipes sharing it  3", 1, true), "the tooltip says three recipes share it", tip)
     P.unhover()
 
     P.step("My timers: a ready cooldown stays, first")

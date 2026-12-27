@@ -1168,6 +1168,7 @@ do
   eq(M.RangeStats({ { day = 1, soldQty = 14 } }, 0, 7 * 86400).soldPerDay, 2, "range sold/day by range")
   eq(M.RangeStats({}, nil, nil).high, nil, "range stats empty")
   eq(M.PctText(12.34), "+12.3%", "pct text up"); eq(M.PctText(-5), "-5.0%", "pct text down"); eq(M.PctText(nil), "", "pct text nil")
+  eq(M.PctText(999.94), "+999.9%", "pct text under a thousand"); eq(M.PctText(999.96), "+1000%", "from a thousand: no decimal, so it fits its column")
 
   -- net curve (In - Out as Query defines them)
   fresh()

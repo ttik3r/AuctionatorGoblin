@@ -88,7 +88,7 @@ return {
       P.eq(cell(P, ah, list, "source"), "AH, Vendor", "Source says AH, then how else to get it")
       P.eq(ahRow.price, PRICE[RS_FA_AH], "the AH price is lower than the vendor's 50s, so it is the price")
       local tip = P.hover(ah)
-      P.expect(tip and tip:find("On the AH: " .. P.Ids.plain(U.Coins(PRICE[RS_FA_AH], true)), 1, true), "its tooltip names the AH price", tip)
+      P.expect(tip and tip:find("On the AH  " .. P.Ids.plain(U.Coins(PRICE[RS_FA_AH], true)), 1, true), "its tooltip names the AH price", tip)
       P.unhover()
     end
 
@@ -112,7 +112,7 @@ return {
     P.eq(lwRow.price, 40 * 150, "the Favor in gold is the cheapest way to get it")
     P.eq(cell(P, lw, list, "who"), "Brynna, Thaddeus", "Who lists first names only")
     tip = P.hover(lw)
-    P.expect(tip and tip:find("40 Favor: about " .. P.Ids.plain(U.Coins(40 * 150, true)) .. " at the cheapest crate fill", 1, true),
+    P.expect(tip and tip:find("40 Favor at the cheapest crate fill  " .. P.Ids.plain(U.Coins(40 * 150, true)), 1, true),
       "the tooltip prices the Favor", tip)
     P.expect(tip and tip:find("Can learn: Brynna, Thaddeus Longshadow", 1, true), "and names each character in full", tip)
     P.unhover()

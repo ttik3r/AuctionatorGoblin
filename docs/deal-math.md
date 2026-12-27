@@ -64,7 +64,8 @@ out"), so an empty list says why it is empty.
   (`ScanDiff`, `sales`), for an item with enough of them (4 pairs of scans, 3 hours watched). Between two scans the
   units listed drop by what sold, expired or was cancelled, less what was newly listed; the curve
   `0.067 × drops a day^1.3 × mean hours between scans^0.78`, at most 3 times the units usually listed, turns the drops
-  into sales (Backtests, below), and the result is shrunk toward items of its kind while the scans are few.
+  into sales (Backtests, below), and the result is lowered toward items of its kind while the scans are few, never raised: an item whose units never
+  dropped has no demand.
   Without enough scans (and for a random-suffix version) it is `MARKET_SHARE = 0.4` × the mean drop of the units listed
   between consecutive days, read from `MIN_PAIRS = 2` pairs on. `D` is the larger of that and your own pace (sold in
   SellChance's window / its days; counted sales, so not discounted). A drop from day to day is a sale, but also an
@@ -251,7 +252,7 @@ of 3 turnovers a day holds items over 10,000 a day to 1.4× (2.2× without). By 
 
 The shrink (`PRIOR_HOURS = 3`, `TURNOVER = 0.025`, the median of these items): 3 hours is as close as 6 or 12 at 6, 10
 and 24 scans (2.0×, 1.8×, 1.7×) and reads slow items less high. An item whose units never dropped over 10 scans still
-sold about 1 a day, so it does not read 0.
+sold about 1 a day, so its sell chance does not read 0; its demand does, so no tool buys it.
 
 **Sold price**: the median of the scanned lows is within a typical 3.9% of the price that data infers for the units
 sold (p90 29%); lows weighted by the units dropped 4.6%, the latest low 9.2%. So no sold price is stored.

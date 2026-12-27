@@ -214,9 +214,26 @@ return function(A, eq, fresh, NOW)
   eq(SD.Text(SD.Get(302, { db = db, ah = "faction" })), "Rare (inferred, low confidence)", "never dropped: no sales a day")
   eq(SD.Get(104, { db = db, ah = "blackwater" }), nil, "no Blackwater scans for it")
 
+  -- an item with a deep stock that never sells, beside fast ones
+  do
+    local dead = {}
+    for i = 0, 24 do dead[#dead + 1] = { NOW - (24 - i) * HOUR, 1000, 100 } end
+    db.scanDiff[house][105] = dead; classes[105] = 1
+    SD.version = SD.version + 1
+    local s = SD.Get(105, { db = db, ah = "faction" })
+    eq(s.sales, 0, "never dropped: no demand, whatever its class sells")
+    eq(math.abs(s.prior * s.mean - 1) < 1e-9, true, "its sell chance reads at most one sale a day")
+    local c = SC.Chance(105, { db = db, now = NOW, ah = "faction" }).chance
+    eq(c > 0 and c < 0.7, true, "so it is neither 0 nor a sure sale (" .. tostring(c) .. ")")
+    db.scanDiff[house][105], classes[105] = nil, nil
+    SD.version = SD.version + 1
+    s104, s204 = SD.Get(104, { db = db, ah = "faction" }), SD.Get(204, { db = db, ah = "faction" })
+  end
+
   -- ## the prior in SellChance
   local prior = s104.prior
-  eq(math.abs(prior - s104.shrunk * 24) < 1e-9, true, "prior is the shrunk turnover per unit-day")
+  eq(math.abs(prior - s104.turnover * 24) < 1e-9, true, "prior: the class does not lift an item that sells less")
+  eq(SD.Get(204, { db = db, ah = "faction" }).prior, SD.Get(204, { db = db, ah = "faction" }).shrunk * 24, "but it lowers one that sells more")
   local c = SC.Chance(104, { db = db, now = NOW, ah = "faction" })
   local b = SC.Build(db, NOW, "faction")
   eq(c.scanOnly, true, "no postings: scan only")

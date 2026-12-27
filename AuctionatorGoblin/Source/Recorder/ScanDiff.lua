@@ -32,14 +32,15 @@
 -- part of the listed units that sells per hour. It is shrunk toward the median turnover of the item's class over the
 -- rings (StatsMore.ClassOf; every ring when the class has under CLASS_MIN with enough scans, TURNOVER when all of
 -- them are fewer) by PRIOR_HOURS hours of that median (never under MIN_TURNOVER, so in a class that hardly ever
--- sells one sale isn't Fast). sales = the shrunk turnover x 24 x the units usually listed: units the market takes a
--- day, the demand of DealMath.
+-- sells one sale isn't Fast). sales = the lower of the turnover and the shrunk one x 24 x the units usually listed:
+-- units the market takes a day, the demand of DealMath. The class only lowers it: an item that sells less than its
+-- class, or never, isn't lifted to it.
 -- Rating, against the class: shrunk / median >= FAST is Fast, >= STEADY_R Steady, >= RARE_R Slow, else Rare; an
 -- item whose units never dropped is Rare. Under MIN_PAIRS pairs or MIN_HOURS watched: "Not enough scans", no prior
 -- and no sales. Confidence: low under MED_PAIRS pairs, high from HIGH_PAIRS, else medium. A ring or tally with no
 -- entry in FRESH_DAYS is ignored (no rating, no prior) until a new scan. The ring answers when it has enough, else
 -- the tally.
--- SellChance uses the shrunk turnover x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Speeds, once
+-- SellChance uses the same turnover, read as at least QUIET_SALES a day when the shrunk one allows it, x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Speeds, once
 -- per SellChance.Build), and with no postings of yours reads the chance from it and the units listed in the newest
 -- scan (SellChance.ScanChance).
 local A = AGB
@@ -66,6 +67,7 @@ SD.CLASS_MIN = 3
 SD.FAST, SD.STEADY_R, SD.RARE_R = 1.5, 0.67, 0.25
 SD.MIN_TURNOVER = 0.005 -- floor of a class median: half a percent of the listed units an hour
 SD.TURNOVER = 0.025 -- the median with under CLASS_MIN rings: the usual item sells 60% of its listed units a day
+SD.QUIET_SALES = 1 -- units a day an item sells whose listed units never dropped (docs/deal-math.md, Backtests)
 SD.FRESH_DAYS = 7
 SD.KEEP_DAYS = 60 -- a ring with no entry for this long is dropped at login
 SD.NOT_ENOUGH = L["Not enough scans"]
@@ -336,7 +338,7 @@ function SD.Confidence(pairs)
 end
 
 -- Speeds of every item with a fresh ring or tally in `house` (last entry within FRESH_DAYS of now): { [itemID] =
--- SD.Speed plus rating, confidence (nil when not enough), shrunk, median (of its group), prior (shrunk x 24, per
+-- SD.Speed plus rating, confidence (nil when not enough), shrunk, median (of its group), prior (see the header, per
 -- unit-day) and sales (units a day), the last four nil when not enough }. Index it by item id: a tally is read when
 -- its item is first asked for. Cached per house until the next stored scan or the next hour.
 local cache = {}
@@ -382,8 +384,9 @@ function SD.Build(db, house, now)
     local med = math.max(classID and meds[classID] or allMed, SD.MIN_TURNOVER)
     s.median = med
     s.shrunk = (s.turnover * s.hours + SD.PRIOR_HOURS * med) / (s.hours + SD.PRIOR_HOURS)
-    s.rating, s.confidence, s.prior = SD.Rate(s, med), SD.Confidence(s.pairs), s.shrunk * 24
-    s.sales = s.prior * s.mean
+    s.rating, s.confidence = SD.Rate(s, med), SD.Confidence(s.pairs)
+    s.prior = math.min(s.shrunk, math.max(s.turnover, SD.QUIET_SALES / s.mean / 24)) * 24
+    s.sales = math.min(s.shrunk, s.turnover) * 24 * s.mean
     return s
   end
   for id, s in pairs(out) do rate(id, s) end
@@ -524,7 +527,7 @@ function SD.Run(scan)
       if ok and more then return SD.after(store) end
       finish(st)
     end
-    store()
+    SD.after(store)
   end
   SD.after(step)
 end

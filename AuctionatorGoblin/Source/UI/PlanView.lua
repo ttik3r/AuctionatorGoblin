@@ -397,14 +397,13 @@ function UI.CreatePlanView(parent, ctx, opts)
   end
 
   -- The banner text in the room left of the button: the first of view.bannerTexts that fits (the last ones name fewer
-  -- reasons, so a long list of them never leaves the banner empty).
+  -- reasons), else the last one, which the font string cuts to the room.
   local function fitBanner()
     local room = (banner:GetWidth() or 0) - bannerBtn:GetWidth() - PAD * 2 - 10
     for _, t in ipairs(view.bannerTexts or {}) do
       bannerText:SetText(t)
       if bannerText:GetUnboundedStringWidth() <= room then return end
     end
-    bannerText:SetText("")
   end
 
   local function layout()

@@ -1,6 +1,7 @@
 ---
 section: fixed
 ---
-- **The sell verdict always names the vendor after a price crash (AGB-730).**
-  The item tooltip's header says VENDOR when the auction house would cost you
-  more in deposits than the item brings.
+- **The sell verdict names the vendor when the auction house pays nothing
+  (AGB-730).** The item tooltip's header says VENDOR when lost deposits would
+  cost more than the item brings: after a price crash, or for an item that
+  almost never sells.

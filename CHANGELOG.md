@@ -1,7 +1,479 @@
 # Changelog
 
-What changed in each release of Forever Auctionator Ledger, newest first. Entries
-for the coming release wait in `changes/` until it is made (changes/README.md).
+What changed in each release of Auctionator Goblin (Forever Auctionator Ledger
+before 0.2.0), newest first. Entries for the coming release wait in `changes/` until it is made (changes/README.md).
+
+## 0.2.0 (2026-12-27)
+
+### Added
+
+- **AuctionMaster prices in the item tooltip (AGB-326).** A Tooltip Editor
+  line in the Market group, off by default, for items Auctionator can't price.
+  - Shows only where Auctionator has no price, or one over 3 days old.
+  - **The line:** AuctionMaster's usual price, then its lowest listing and how
+    old that is.
+  - Needs AuctionMaster. Settings > Your data > Integrations links to the
+    Tooltip Editor.
+- **Mob worth on nameplates (AGB-495).** The nameplate of a mob you have
+  looted shows what a kill gave you on average, like 12s/kill. Off by default:
+  turn it on in Settings > Bags and loot > Farming.
+  - The worth is the mob tooltip's Per kill: its drops at today's Auctionator
+    price and its coin.
+  - Grey under 20 kills.
+  - **Settings:** the least worth shown, above, below, left or right of the
+    plate, text size, and a nudge right and up.
+  - With Plater or ElvUI nameplates the text is placed by the game's own
+    plate, which they hide: the nudges line it up with theirs.
+  - Hidden while the game restricts addons, as in combat in an instance.
+- **Level up: a waypoint to the trainer (AGB-619).** Hover a train pin on the Level up skill bar to see the nearest
+  trainer that teaches that rank to your faction; click it to set a waypoint there.
+  - Polestar's arrow when Polestar is loaded, else the game's map pin. Chat names the trainer and zone either way.
+  - Trainers come from what players recorded in WoW: Forever, so Expert and Artisan coverage is partial: no Expert or
+    Artisan Cooking or First Aid trainer yet, and no Alliance Artisan Enchanting trainer. A rank with no recorded
+    trainer of your faction says so instead.
+  - Off your trainers' continent (or where the game hides your position) the tooltip says "A trainer" rather than
+    "Nearest trainer".
+- **The AH panel's Undercut tab says Matched when other sellers list at your
+  lowest price (AGB-659).** An auction nobody undercuts but others list at
+  the very same price reads "Matched: N more at your price" in yellow, N
+  being the other sellers' units, since buyers may take theirs first; alone
+  at the lowest it still reads Lowest. Cancel undercut and the undercut alert
+  leave Matched auctions alone.
+- **Sell protection can stop a post under what you paid (AGB-660).** A switch
+  in Settings > Selling > At the Auction House > Sell protection, off by
+  default.
+  - **On:** Post locks when the post pays less than you paid, after the AH cut
+    and the deposit, with "Below what you paid: post at X or more".
+  - **What you paid:** your own cost from /agb cost, else the buys you still
+    hold, else all your buys or crafts. No cost known: no lock.
+  - **Vendor:** when a vendor pays more than you paid, the vendor line shows.
+  - **Hover:** the cover shows your cost, where it comes from and what the post
+    pays.
+  - **Alt-click:** the cover lets Post through, as for the vendor cover.
+- **Level up shows each step's skill-up chance (AGB-661).** Each step on the
+  route gives the chance a craft raises your skill, from its first point to
+  its last, like 83% to 2%.
+  - The step's tooltip and the detail pane give it too.
+  - With SkillUp Forever's Working Overtime estimate on, yellow and green
+    recipes count its higher chance, so steps take fewer crafts.
+- **Plan frees gold from what you hold (AGB-688).** A Free up gold step in
+  the Plan for stock in your bags, bank and mail, with its own Stock chip.
+  - **Sell to a vendor:** items a vendor pays more for than the AH nets, and
+    items on Results' Stop posting list.
+  - **List or Relist:** items still worth more on the AH that did not sell
+    within their selling window, at the Bags page's price. Relist when an
+    auction of them came back; the row says which units wait in the mail.
+  - The gold a vendor sale frees is added to your amount and funds the next
+    steps; the summary says how much.
+  - Items you marked Keep never show, and the advice matches the Bags page.
+  - **Click:** a row's Open in Bags shows the item on the Bags page.
+- **Plan: buy from a merchant, sell on the AH (AGB-689).** Plan offers items a
+  merchant sells for less than they fetch on the AH, naming the merchant and
+  its zone.
+  - Open a merchant once and AGB remembers what it sells and at what
+    price; a pack of 5 counts at a fifth of its price each.
+  - Only when the AH price after the cut and deposit beats the merchant's.
+    How many follows the market, in whole packs, never more than the
+    merchant's stock.
+  - Items bought with tokens or other currencies are left out, and so are
+    items that need a reputation your character lacks.
+  - **Merchant:** a Plan chip that shows or hides them. It comes with the
+    Vendor tool.
+- **Merchant window: a coin marks what is worth reselling on the AH
+  (AGB-698).** At a merchant, every item whose AH price, after the cut and
+  the deposit, beats the merchant's price per unit carries a gold coin, at
+  any profit: a 4c item that sells for 8c gets one. The tooltip says why.
+  - **The tooltip**
+    - The merchant's price per unit and its AH value after the cut and the
+      deposit.
+    - The profit per unit, in gold and as a percent.
+    - How many are worth buying: what the AH sells in your Plan horizon,
+      less what you hold and list. The merchant's stock when it is limited.
+    - The total profit for those, and how many the AH sells a day.
+  - Plan's Merchant actions keep your Min profit and their limits.
+  - Items bought with tokens, and items that need a reputation your
+    character lacks, get no coin.
+  - Advice only: nothing is bought for you.
+  - It comes with the Vendor tool.
+- **Goblinomics > Vendor: a Vendor to AH section (AGB-702).** Every item from
+  the merchants you opened with the Vendor tool on that sells on the AH for
+  more than the merchant asks, after the cut and the deposit.
+  - Each row: the item, who sells it and where, the merchant's price, the AH
+    price, the profit per unit and as a percent, how many are worth buying,
+    the total profit for those, how many sell a day and the price's age.
+  - Same rule as the merchant window's coins.
+  - Min profit (per unit) and Max price (the merchant's price) filter it.
+  - Shift-click, or Create shopping list, puts the items on the Auctionator
+    list "(AGB) Vendor to AH".
+  - Items for tokens or another currency, and items that need a reputation
+    your character lacks, are left out.
+- **See the price wall of an item you searched (AGB-719).** The Sell speed
+  tooltip line shows the cheapest price with half a day's sales or more
+  listed at it.
+  - **Turn it on:** Settings > Tooltips > Tooltip Editor, Sell speed from
+    Auctionator's scans. It is off by default.
+  - **When it shows:** for an hour after you search the item at the AH, once
+    it has a sell speed.
+  - **What it means:** units listed above a wall wait until it sells, so post
+    at or under it.
+  - **Stackable items only:** gear has no price wall.
+- **Flip tab on the AH panel (AGB-727).** In Goblinomics, one plan and one
+  button for each deal: what to buy, how many, and what to list it at. It
+  takes the place of the panel's Sniper tab; the Sniper stays in the window.
+  - **The button:** Check price, Buy, Confirm, then the next deal. Nothing is
+    searched or bought without your press.
+  - **The plan:** how many to buy, the most to pay, the list price under any
+    price wall, the profit after the AH cut and how long they take to sell.
+  - **Wait and skip:** deals over the max price wait in their own group; the
+    ones to leave alone say why.
+  - **Last 24 hours:** a strip of the item's lowest price each hour, from your
+    scans.
+- **Float the AH panel (AGB-727).** Float, in the panel's title bar, frees it
+  from the Auction House.
+  - **Drag:** the title bar moves it.
+  - It stays open when the AH closes. Dock puts it back.
+  - The panel is wider, so names and prices fit.
+
+### Changed
+
+- **SkillUp Forever routes use the prices you see at the Auction House
+  (AGB-501).** Each reagent you search for gives SkillUp Forever the cheapest
+  price at which at least 5 units are listed, which it uses over Auctionator's
+  price until you log out.
+  - Your own listings don't count, and one or two cheap units don't set the
+    price.
+  - Level up no longer sends you to a trainer for a recipe only the other
+    faction's trainers teach: once SkillUp Forever has read its trainers, the
+    step names the recipe item.
+- **Stats > Results keeps weekly leaks and aged stock apart (AGB-629).**
+  - "What to change" lists only gold lost per week, over the last 30 days.
+  - "Aged stock to sell" is a list of its own, ranked by what the stock is
+    worth.
+  - Soulbound items are left out of it: they can never go on the AH.
+  - Headings that do not follow the range say so: "last 30 days" and "held
+    now".
+  - The Desk's Next move tile shows the top weekly leak, else the top aged
+    stock, and no longer names the page range.
+- **Stats > Phases is now Before & after, and says what it does (AGB-631).**
+  It asks whether prices moved after a date and compares your watched items'
+  7 days after it with the 7 days before.
+  - **Pick a date**
+    - One dropdown lists the dates, newest first, with your own dates and the
+      game's events under their own headings.
+    - It opens on the latest date with 3 days after it, not one that just
+      began.
+    - A line gives both 7-day windows and says when a date is too soon or in
+      the future.
+  - **Add and remove**
+    - Add date... takes the date and name in either order.
+    - A mistake keeps your text and says what to fix.
+    - Remove takes away the date you picked, if it is yours.
+  - **The list**
+    - A line says whose items it compares: your Market watchlist (the first
+      15) or your 10 best sellers.
+    - The columns are Price change and Listed change, biggest move first.
+    - The Stats list shows the biggest price move.
+- **The Stats header names every filter, and says when a section ignores
+  them (AGB-632).** It shows the range, the auction house and the character
+  the numbers follow, and what a section covers when it follows none of them.
+  - **Auction house**
+    - Pick one in Filters and the header says "Blackwater AH" or "Alliance
+      AH" next to the range.
+    - Filters now has a Character heading and an Auction house heading.
+  - **Capital** says "Stock now": it counts what you hold, not a range or an
+    auction house.
+  - **Characters** says "Net worth now": the net worth is today's, and only
+    the AH part below it follows the range.
+  - **Before & after** says "Account-wide": it looks at your watched items
+    around a date, whatever the range, auction house and character.
+  - **Flips** shows no auction house: it does not follow that filter.
+- **Each Stats figure has one name for one meaning (AGB-633).**
+  - Net columns say which net: AH net (all AH gold in and out, purchases
+    included) or Sales net (sales less fees, purchases not taken off). Point
+    at a column header, or at All gold net on Gold flow and Overview, for its
+    definition.
+  - Market value always means before the AH cut. Capital's after-cut figures
+    read Value after AH cut, Value and After cut.
+  - Deposits lost % is the share of deposits lost; Deposits lost is the gold.
+    Spent is now Purchases.
+  - Price vs market: the undercut sentence counts the table's own below 90%
+    row, and the coverage note reads as one sentence in every language.
+  - Fees shows the deposits still on open postings, so its rows add up to
+    Gold flow's deposits step.
+  - Overview's Time to sell shows the median in whole seconds, with the
+    average below it.
+  - By auction length calls postings with no recorded outcome Unresolved.
+- **Stats says what its figures and marks are (AGB-634).**
+  - Hovering a Stats list row tells what its figure is (Before & after too), and
+    the figures keep their colours; Blackwater, Flips and
+    Crafts show "..." with a tip until opened, not "-".
+  - Overview says "day with activity" and "of sold + expired units"; On the AH
+    now opens the Ledger; Best / Worst item shows "/day".
+  - Failed postings leads with the total lost: deposits and cancel fees.
+  - Selling speed has "Relists / sale", dim rows under 3 sales, a left-out count.
+  - When to post: dim bars are short stubs; hours are labelled computer time.
+  - Flips and Crafts have labelled KPIs; estimated crafts end in a `*`.
+  - Blackwater names Alliance AH / Horde AH, "Deposits paid", one legend.
+  - Records and Gold flow show localized dates; Records says "AH action".
+  - By item has a legend for `*` and `!`.
+  - By auction length counts only units with a known duration.
+  - Enter confirms a text popup: tags, groups, profiles, cost, range.
+  - A click on a Characters row again clears its filter; Capital explains its
+    terms.
+- **The Stats section list has clearer names and groups (AGB-635).**
+  - Money is now Gold flow, Losses is Failed postings, Time to sell is Selling
+    speed, and Vs market is Price vs market, now under Selling.
+  - Durations is part of When to post (formerly Timing), as By auction length;
+    a link to an old Weekday, Hour or Best times opens its posting times.
+  - Goblinomics sections sit in a Trading group of their own.
+  - Records sits next to Overview; Tags moves to Items.
+  - Buyers & sellers counts Sales for buyers and Buys for sellers.
+  - Characters counts the characters it lists.
+  - Section names show whole; a headline with no room beside its name shows
+    when you point at the row.
+- **Recipes and writs follow the game's December changes (AGB-643).** Recipe
+  materials and writs come from the WoW: Forever client of 18 December.
+  - Flasks and many elixirs and potions take fewer herbs: Flask of the Titans
+    takes 20 Gromsblood and 6 Stonescale Oil.
+  - Several potions take a Crystal Vial instead of an Imbued Vial.
+  - Recipes from the trade reputations take fewer materials.
+  - Six new skill 300 recipes, such as Blessed Moonwell Water and Drums of
+    Glory.
+  - **Writs:** a Journeyman writ pays about 175 reputation, Expert 225 and
+    Artisan 300.
+- **Market value follows a price that moved and held (AGB-645).** An item
+  whose price fell or rose in one step is valued at the new price from the
+  step's third day, not after a week.
+  - **Step:** the latest 3 days' prices all under 60% of the 14-day median,
+    or all over 1.67 times it.
+  - A fall counts only with 5 or more listed on each of those days, so one
+    cheap listing does not lower the value.
+  - A one- or two-day spike still leaves the 14-day median.
+  - Read by the tooltip, Market, the Sniper's value, Crafts and your stock's
+    value; their help text now says so.
+- **Before & after compares more items and marks the raid hotfixes
+  (AGB-646).** Stats > Before & after and the Market chart know the herb
+  hotfixes after the raid unlock.
+  - Two new game events: 11 Dec (flasks and elixirs take fewer herbs) and
+    17 Dec (herb nodes give twice the herbs).
+  - The raid unlock compares from the first full day after it, in every time
+    zone; the "Raids open" date in your save follows it, your own dates don't.
+  - An item with too few days of your own scans compares on Auctionator's
+    daily prices instead; its figures end in a `*`, with a note saying so.
+- **Item tooltips sort the AGB lines under a header per topic (AGB-682).**
+  AGB Market, AGB Trades, AGB Values and AGB Recipes, each with
+  its lines indented under it.
+  - The sell verdict, Disenchant and Convert first stay under the first
+    header, AGB, with the verdict on it.
+  - Mob and node tooltips read AGB Mobs and AGB Nodes.
+  - Tooltip Editor > Around the block > Category headers Off puts every line
+    back under the one AGB header.
+- **Plan works with a few silver.** Under 100g, Plan's trade cost, minimum
+  cost and default Min profit shrink with your amount, so copper and silver
+  deals can make the plan.
+  - **5s:** a 3c trade cost, 3c minimum cost and 5c Min profit.
+  - **50s:** 25c, 25c and 50c.
+  - **100g and up:** the plan is the same as before.
+  - A Min profit you type stays as typed.
+  - The summary and the (?) show the limits in use.
+- **Tooltips get one tidy look (AGB-690).** Every hover tooltip in the window
+  and the AH panel reads like the (?) help.
+  - **Money:** coin icons everywhere, no more "-0g 74s 50c".
+  - **Gains and losses:** green and red, with a + or - in front.
+  - **Groups:** a gap between details, totals, notes and the keys to press.
+  - **Profit chart:** each source carries its bar colour.
+  - A list with nothing worth doing says so lightly instead of asking for a
+    scan you just ran.
+- **Market: no watched star on a watch group's rows (AGB-691).** Every row in
+  All watched or a group is watched, so the star only marks watched items in
+  search results and opened gear versions.
+- **Bag badges are smaller and bold.** The AH, BW, DE, V and K codes on bag
+  item buttons use a font 20% smaller with a thick outline, on the game's
+  bags, Baganator and BetterBags.
+- **A sure sale beats the vendor without the margin (AGB-700).** An item that
+  almost surely sells (95% or more, high confidence) now reads AH on the
+  tooltip, Bags and Plan whenever the AH nets more than a vendor. Silk Cloth
+  at 50c over its vendor price is one. Items that may not sell still need the
+  "AH must beat vendor by" margin.
+- **Forever Auctionator Ledger is now Auctionator Goblin (AGB-709).** The same
+  add-on under a new name: AGB for short, /agb in chat.
+  - **What moves by itself**
+    - Your records, settings and safety copy, at the first login.
+    - Your key bindings, at the first login.
+  - **What you may need to change**
+    - Type /agb where you typed /fal.
+    - Macros with /click FALDEButton need /click AGBDEButton.
+    - /run macros calling FAL_ToggleWindow or another FAL_ key function need
+      its AGB_ name, like AGB_ToggleWindow.
+    - Addons and WeakAuras reading FAL.API need AGB.API.
+  - **Ledger mode or Goblinomics:** the default mode is now called Ledger
+    mode.
+  - The download also holds a small ForeverAuctionatorLedger folder that only
+    hands your saves over; version 1.0.0 removes it.
+  - Going back to an older version after this one finds no records.
+- **Sell speed says about how many sell a day, for every item on the AH
+  (AGB-719).** It is read from Auctionator's scans, in the item tooltip and
+  on Market: "Fast, ~120 a day".
+  - **Every item:** each scan now counts for all the items in it, not only
+    the 500 you trade, watch, craft or hold.
+  - **Closer:** half the items read within 1.7 times what hourly AH data
+    says. Busy items used to read about a third of it.
+  - **Used by:** the Sniper, the Plan, Crafts, Farming and the days of sales
+    warnings, so what they suggest changes, most on busy items.
+  - **Once a day is enough:** scans up to 26 hours apart now count, but more
+    scans read better.
+  - **Limit:** items that sell less than one a day still read too high.
+- **Sell speed reads each full scan's listings (AGB-73).** When Auctionator's
+  full (replicate) scan or another addon's full scan loads every listing, the
+  sell speed reads it too. Nothing changes until such a scan runs: Auctionator's
+  replicate scan is off by default, and its usual scan stores no listings.
+  - AGB never starts a scan itself.
+  - Each full scan keeps the listing count and the units by time left per item.
+  - Listings close to their end are not counted as sold when they vanish.
+- **Sniper keeps thin items when a few more are listed (AGB-683).** A dip
+  counts as a flood of listings only when 5 or more units over the usual are
+  listed, not just 1.5 times as many: an item usually listed 4 a day is no
+  longer left out at 7. In a 16-day backtest the Sniper's picks made about
+  11% more gold at the same hit rate.
+- **Sniper keeps dips on thin items that were already cheap yesterday
+  (AGB-684).** A low that held for two scans counts as the new price only on
+  items listed 25 or more a day. On a thinner item it is most likely the same
+  cheap listing nobody has bought yet, so it stays a deal. In a 16-day
+  backtest the Sniper's picks made about 30% more gold at the same hit rate.
+- **Sniper recommends thinner items.** Recommended now takes items listed 3 a
+  day or more (was 5), such as recipes, patterns and gear that sell slowly
+  but at a good price; in a backtest on past prices they made money as often
+  as the rest. Settings > Prices and deals > Deals and the Sniper > Min
+  listed per day sets it back to 5.
+
+### Fixed
+
+- **Long names and dates no longer cut off in a small window (AGB-555).**
+  - **Farming:** a Dropped by row's tooltip names the mob whole, with its
+    zone.
+  - **Level up:** a To learn row's long vendor and zone take a second line.
+  - **Stats, Before & after:** a date too long for the picker shows its
+    short label there; the menu keeps the whole entry.
+- **Stats reads right in Chinese (AGB-636).**
+  - Overview's Streak cell no longer repeats its label on its second line.
+  - The Price vs market sentence, the Before & after dates and the section
+    names (Selling speed, When to post, By auction length) read as whole,
+    distinct phrases.
+- **Stats lists show at least 5 rows on the smallest window (AGB-637).** At
+  the smallest window with the largest text, Results and Capital showed 2 or
+  3 rows of their lists, and the section list lost its group headers.
+  - **Results, Capital, Before & after**
+    - Best earners, the Capital items and the Before & after list show at
+      least 5 rows, or all they have.
+    - The section scrolls with the wheel to the rest, outside its lists.
+    - An empty list keeps room for its message and button.
+    - A bigger window gives the lists all the room, as before.
+  - **Section list**
+    - Money, Selling, Items, Trading and More keep their headers.
+    - The list scrolls instead, and opening a section scrolls it into view.
+    - A refresh no longer scrolls it back.
+- **Journalator imports keep Hardcore and blank-realm records on the right
+  character (AGB-642).** Journalator's "HC" realm imports as Hardcore, and an
+  entry with no realm as Unknown, not as a character of its own.
+- **Forever Profiteer import: synced and updated entries (AGB-644).**
+  Settings > Your data > Export, import and backups reads what Forever
+  Profiteer 0.9.0 syncs from your other computers, and importing again adds
+  nothing twice.
+  - A synced sale counts the AH cut, not 0.
+  - Synced gold mailed between your own characters is a transfer, not income
+    or spending.
+  - A purchase Forever Profiteer updated after an import is not added again.
+  - Looted gold still adding up waits for your next import.
+  - XE day totals are skipped, and the summary says how many.
+- **Journalator history from before 20 November imports on the right
+  character (AGB-652).** Entries Journalator logged under the realm's full
+  name import under its ruleset (PvP, RP, Normal), not as a character of
+  their own.
+- **Before & after no longer shifts its days by one in summer time or
+  outside UTC (AGB-653).** Its days so far, its starts-in count, the days it
+  compares and the date line on a Market chart follow your own calendar.
+- **Sniper Recommended skips dips after days without a scan (AGB-670).**
+  After a few days without an Auctionator scan, Sniper Recommended listed
+  items whose price had fallen while you were away and stayed there, as if
+  they were fresh dips. An item now counts as a dip only when the day before
+  it was scanned too; the others are counted as cheap after a day without a
+  scan.
+- **Farming's Gathering lists name their items (AGB-692).** Where, Items got
+  and What to gather showed ? for an item the game had not loaded yet, until
+  the list redrew. The name now appears as soon as the item loads.
+- **The sell verdict follows a price crash every scan shows (AGB-701).** The
+  AH price no longer stays near the usual price when every scan of the day
+  was far under it.
+  - **Bags and tooltips:** herbs that crashed overnight read today's price,
+    so some now say vendor.
+  - One cheap listing under a day that priced higher still can't sink it.
+- **Plan always says why gold stays unused (AGB-720).** With many reasons the
+  line above the Plan came up empty; it now names as many as fit.
+- **Bags shows price changes of 1,000% and more in full.** They were cut off
+  at the end; they now show without the decimal.
+- **Two texts no longer run over at the smallest window (AGB-729).**
+  - **Bags:** in the Sell action view, the link to the settings of a tool
+    you switched off stays inside its column.
+  - **Stats > Flips in Spanish:** the figures on top show in full.
+- **The sell verdict names the vendor when the auction house pays nothing
+  (AGB-730).** The item tooltip's header says VENDOR when lost deposits would
+  cost more than the item brings: after a price crash, or for an item that
+  almost never sells.
+- **The Disenchant deal tooltip says its value is net again (AGB-731).** DE
+  value at the AH is after the AH cut; the material prices under it are
+  before the cut.
+
+### Removed
+
+- **The old AHLedger names are gone (AGB-574).** Macros, WeakAuras and addons
+  that used AHLedger must use AGB now.
+  - **What you may need to change**
+    - /run macros calling AHLedger_ToggleWindow or another AHLedger_ key
+      function need its AGB_ name, like AGB_ToggleWindow.
+    - Addons and WeakAuras reading AHLedger.API need AGB.API.
+    - If you skipped 0.1.7, keys you bound before it need binding again in
+      Settings > Key bindings.
+  - **What stays**
+    - Your recorded data loads as before.
+- **Settings no longer has an Essentials tab (AGB-703).** General, Selling,
+  Prices and deals and Your data open on their first tab, like the other
+  groups.
+  - Each of its settings is still on its own card.
+
+### For contributors
+
+- **ui_smoke hovers clear the tooltip first, as the game does (AGB-594).**
+  Each hover fires OnTooltipCleared before it fills the tooltip, so the
+  checks that a tooltip line stays off see the Ledger block they test.
+- **Bug reports name the Forever auction, bag and UI addons (AGB-648).** A
+  /agb bug report lists the version of AuctionMaster, Mastercraft, Midas,
+  AHledger, GoldCap, Craftonomics, ForeverTrading, AuctionCharts, BagSync,
+  BetterBags_Forever and Blackthornes_UI when one is loaded.
+- **CI actions and website dependencies updated (AGB-651).** actions/checkout
+  7.0.1 and upload-pages-artifact 5.0.1, pinned by commit; the website builds
+  with Astro 7.5.3 and marked 18.4.4.
+- **Gold-making tools on live AH data (AGB-672).** scripts/fetch-live.sh
+  takes a live auction house snapshot from ahprice.com and
+  scripts/live_smoke.lua runs Sniper picks, the Sniper, Crafts, Disenchant
+  and Vendor deals on your saves against it, with
+  skills/agb-goldmaking/SKILL.md as the research loop.
+- **Raid checklist backtest (AGB-674).** scripts/raid_backtest.lua replays
+  the raid items' price history around the 9 Dec unlock from your saves and
+  the ahprice.com snapshot: stockpile, spike and fade per item, whether keep
+  = N paid, and what Phases.Compare says for the same markers. A developer
+  tool, not in the test suite.
+- **Backtest of the gold-making calls (AGB-675).** scripts/calls_backtest.lua
+  rewinds the saves' Auctionator history to past days, asks the Sniper picks,
+  Crafts, Disenchant deals, Vendor deals and the Plan what they would have
+  said, and scores each call on what the market did over the next days and
+  against today's True Value. It prints a hit rate per tool and reason, the
+  worst misses and the rule to fix for each pattern of misses.
+- **In-game probes for AuctionMaster and random-suffix searches (AGB-325,
+  AGB-522).** AGBProbe adds /agbprobe am (tabs, side panel and bag badge
+  overlap, post recording, AH query throttle with AuctionMaster) and
+  /agbprobe suffix (does the Sniper's bare-key search list every
+  random-suffix version); /agbprobe glyphs now reads the font sizes (it saved
+  none before) and measures the Latin-1 letters (AGB-192).
 
 ## 0.1.7 (2026-12-17)
 

@@ -1,4 +1,4 @@
--- Buying at a merchant to sell on the AH: the merchant window's coins (AGB-698), Plan's Merchant actions (AGB-689) and
+-- Buying at a merchant to sell on the AH: the merchant window's coins (AGB-698), Plan's Merchant actions (AGB-689, 687) and
 -- Goblinomics > Vendor > Vendor to AH (AGB-702). One made-up merchant sells items the playground's market knows.
 local BOLT, BAR, SCRAPS, STONE, TOKEN, REP = 4339, 12359, 2934, 12365, 13466, 8838
 local NPC, MERCHANT, ZONE = 77002, "Mira", "Elwynn"
@@ -315,6 +315,70 @@ return {
       end
       P.eq(lists[LIST] and #lists[LIST], 3, "one entry each")
       P.ah(false)
+    end,
+  },
+  {
+    name = "agb-687-plan-bankroll",
+    title = "A player with a few silver sees Plan's limits shrink to the amount and copper deals make the plan",
+    covers = { "agb-687-plan-bankroll" },
+    features = { "Goblinomics tools" },
+    boot = { pro = true },
+    run = function(P)
+      local A = P.A
+      local m = merchant(P)
+      m.open()
+      P.vendor.close()
+      P.open("plan")
+      P.wait(3)
+      local pv = planView(P)
+      P.click(pv.chips.stock) -- held stock would free gold on top of the amount
+      local function limits(trade, minCost, minProfit, why)
+        local lim = pv.result.limits
+        P.eq(lim.trade, trade, why .. ": trade cost")
+        P.eq(lim.minCost, minCost, why .. ": minimum cost")
+        P.eq(lim.minProfit, minProfit, why .. ": default Min profit")
+      end
+      local function invest(text)
+        P.type(pv.box.edit, text, { enter = true })
+        P.wait(1)
+      end
+      local function says(amount, trade, minCost, minProfit, shown)
+        local want = ("Scaled to %s: trade cost %s, min cost %s, default Min profit %s"):format(money(P, amount), money(P, trade),
+          money(P, minCost), money(P, minProfit))
+        P.expect(P.Ids.plain(pv.noteFull or ""):find(want, 1, true), "the summary names the limits in use", pv.noteFull)
+        local tip = plain(P, P.hover(pv.help))
+        for _, c in ipairs({ trade, minCost }) do
+          P.expect(tip:find(money(P, c), 1, true), "the (?) names " .. money(P, c), tip)
+        end
+        P.unhover()
+        P.eq(plain(P, pv.minBox.edit.placeholder:GetText()), shown, "the empty Min profit box shows the default")
+      end
+
+      P.step("5s: a 3c trade cost, 3c minimum cost and 5c Min profit, and the 4c scraps make the plan")
+      invest("5s")
+      limits(3, 3, 5, "5s")
+      says(500, 3, 3, 5, "5c")
+      local scraps = merchantActions(P)[SCRAPS]
+      P.expect(scraps and scraps.cost <= 500, "a copper deal is in the plan", scraps and scraps.cost)
+      P.look("plan for 5s")
+
+      P.step("50s: 25c, 25c and 50c")
+      invest("50s")
+      limits(25, 25, 50, "50s")
+      says(5000, 25, 25, 50, "50c")
+
+      P.step("100g and up: as before, and the copper deal is left out")
+      invest("100g")
+      limits(5000, 5000, 10000, "100g")
+      P.expect(not P.Ids.plain(pv.noteFull or ""):find("Scaled to", 1, true), "nothing about scaling", pv.noteFull)
+      P.eq(merchantActions(P)[SCRAPS], nil, "4c scraps are noise at 100g")
+
+      P.step("a typed Min profit stays as typed")
+      P.type(pv.minBox.edit, "2s", { enter = true })
+      invest("5s")
+      P.eq(pv.result.inputs.minProfit, 200, "2s, not the 5c default")
+      P.eq(plain(P, pv.minBox.edit:GetText()), "2s", "and the box keeps it")
+      for _, a in pairs(pv.result.actions) do P.expect(a.net >= 200, "nothing under 2s is planned", a.net) end
     end,
   },
 }

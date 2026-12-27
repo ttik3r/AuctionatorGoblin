@@ -61,7 +61,9 @@
 --        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore, seenAt (time() of the search),
 --        dbKey (gear listing judged by its own version's price: that version's key), book (else: the listings of other
 --        sellers that search showed, { unit, qty, buyout, auctionID } cheapest first, .full = false when there are more;
---        shared by the item's hits) }
+--        shared by the item's hits),
+--        live (true: threshold comes from My list or the default share, so a purchase is held to them as they are now),
+--        limit (Mass buy's owner: fn() -> the most a unit may cost now) }
 local A = AGB
 local L = A.L
 local S = {}
@@ -304,6 +306,12 @@ function S.BuyAt(itemID)
   return e.pct or S.DefaultPct(), nil
 end
 
+-- The most a listing may cost by My list or the default share as they are now, or nil when its caller set the price.
+local function limitNow(h)
+  if h.limit then return h.limit() end
+  return h.live and thresholdFor(find(h.itemID) or {}, h.value) or nil
+end
+
 -- Copper below which a listing counts as a hit; nil for an unknown item or one without a market value.
 function S.Threshold(itemID)
   local e = find(itemID)
@@ -341,8 +349,8 @@ local function hitBefore(a, b)
   return (a.auctionID or 0) < (b.auctionID or 0)
 end
 
--- Accepts entries or bare item ids; anything else is dropped.
-local function normalizeQueue(list)
+-- Accepts entries or bare item ids; anything else is dropped. own: the entries are My list's.
+local function normalizeQueue(list, own)
   local queue, seen = {}, {}
   if type(list) ~= "table" then return queue end
   for _, v in ipairs(list) do
@@ -352,8 +360,10 @@ local function normalizeQueue(list)
     if e and not seen[e.itemID] and not A.IgnoredItems.IsID(e.itemID) then
       if e.mode ~= "max" or not isMoney(e.max) then e.mode, e.max = "pct", nil end
       if type(e.pct) ~= "number" or e.pct <= 0 or e.pct > 1 then e.pct = nil end
+      local live = own or isID(v)
       -- a list entry of the same item supplies its own settings when the caller passed a bare id
-      if isID(v) then local own = find(v); if own then e = copyEntry(own) end end
+      if isID(v) then local mine = find(v); if mine then e = copyEntry(mine) end end
+      e.live = live
       e.pct = e.pct or S.DefaultPct()
       seen[e.itemID] = true
       queue[#queue + 1] = e
@@ -373,7 +383,8 @@ function S.Start(list, opts)
   local ok, why = guard()
   if not ok then return false, why end
   local watched
-  if list == nil then
+  local own = list == nil
+  if own then
     list = S.List()
     watched = #list
     if A.SniperPicks then
@@ -382,7 +393,7 @@ function S.Start(list, opts)
       for _, id in ipairs(A.SniperPicks.ScanIDs(skip)) do list[#list + 1] = id end
     end
   end
-  local queue = normalizeQueue(list)
+  local queue = normalizeQueue(list, own)
   if #queue == 0 then return false, "nothing to scan" end
   opts = type(opts) == "table" and opts or {}
   if pending and pending.status ~= "sent" then unstash(pending) end
@@ -521,7 +532,7 @@ local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustC
     link = link, unitPrice = unit, qty = qty, value = aw.value, threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
     estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
     trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score,
-    seenAt = time() } -- when the scan read it, for the age the detail pane shows
+    live = aw.entry.live, seenAt = time() } -- when the scan read it, for the age the detail pane shows
 end
 
 -- A gear listing's own version (AGB-350, AGB-539): random-suffix gear has a price key per suffix (History.DBKeyForItem),
@@ -547,7 +558,8 @@ local function versionOf(st, aw, link, search)
       local value = ok and type(val) == "table" and val.value
       local thr = type(value) == "number" and value > 0 and thresholdFor(aw.entry, value)
       if thr and thr > 0 then
-        v = { itemID = aw.itemID, dbKey = key, vk = A.Versions.Key(key), value = value, threshold = thr } -- an item level's "g:" key: no version
+        -- an item level's "g:" key: no version
+        v = { itemID = aw.itemID, entry = aw.entry, dbKey = key, vk = A.Versions.Key(key), value = value, threshold = thr }
         if A.Trust then
           local okT, ctx = pcall(A.Trust.Context, aw.itemID, time(), search, st.ah, key)
           v.trustCtx = okT and ctx or nil
@@ -804,7 +816,8 @@ function S.Buy(hit, qty)
   if type(hit) ~= "table" or not isID(hit.itemID) then return false, L["invalid listing"] end
   local thr = isMoney(hit.threshold) and hit.threshold or nil
   if not thr then return false, L["listing has no Buy at price"] end
-  if not isMoney(hit.unitPrice) or hit.unitPrice > thr then return false, L["price is above the Buy at price"] end
+  thr = math.min(thr, limitNow(hit) or thr)
+  if not isMoney(hit.unitPrice) or hit.unitPrice > thr then return false, L["price is above the Buy at price"], "max" end
   if hit.commodity then
     if pending then return false, L["a purchase is already pending"] end
     local maxQty = isMoney(hit.qty) and hit.qty or 1
@@ -821,7 +834,7 @@ function S.Buy(hit, qty)
     return true, L["waiting for the price"]
   end
   if not (hit.auctionID and isMoney(hit.buyout)) then return false, L["listing has no buyout"] end
-  if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, L["price is above the Buy at price"] end
+  if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, L["price is above the Buy at price"], "max" end
   if pending and pending.kind ~= "item" then return false, L["a purchase is already pending"] end
   local gok, gwhy, gkind = S.CheckBuy(hit.itemID, isMoney(hit.qty) and hit.qty or 1, hit.buyout, false)
   if not gok then return false, gwhy, gkind end
@@ -867,10 +880,14 @@ end
 
 -- A quote (or re-check) of the pending purchase against the threshold and the guards: "confirm", or "refused" with
 -- why (the guard's text, or "price" above the threshold) and offer (true: the new price may be offered to the player).
+-- A quote over a max lowered since the purchase began is refused, never offered: the player asked for less.
 local function assess(p)
+  local each = math.max(p.unitPrice, p.totalPrice / p.qty)
+  local limit = limitNow(p.hit)
+  if limit and limit < p.threshold and each > limit then return "refused", L["price is above the Buy at price"], false, "max" end
   local ok, why, kind = S.CheckBuy(p.itemID, p.qty, p.totalPrice, p.kind == "commodity")
   if not ok then return "refused", why, false, kind end
-  if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then return "refused", "price", true end
+  if each > p.threshold then return "refused", "price", true end
   return "confirm"
 end
 
@@ -1086,7 +1103,7 @@ function S.BuyPress()
     -- Only a listing that costs too much is skipped; a full bag or unreadable wallet may be temporary.
     local hit, why = p.hit, p.why
     S.CancelPurchase()
-    if hit and (p.block == "afford" or p.block == "cap") then
+    if hit and (p.block == "afford" or p.block == "cap" or p.block == "max") then
       S.Skip(hit)
       return false, L["%s, listing skipped"]:format(why)
     end
@@ -1098,7 +1115,7 @@ function S.BuyPress()
     return false, expired or L["no listing to buy"]
   end
   local bok, bwhy, bkind = S.Buy(top, top.units)
-  if not bok and (bkind == "afford" or bkind == "cap") then
+  if not bok and (bkind == "afford" or bkind == "cap" or bkind == "max") then
     S.Skip(top) -- the price is the listing's: the next press takes the next one
     return false, L["%s, listing skipped"]:format(bwhy), bkind
   end

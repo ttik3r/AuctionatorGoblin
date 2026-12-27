@@ -120,6 +120,13 @@ function T.Button(step, info, ready)
   return "", false
 end
 
+-- A gear listing with a price of its own has no run: its button buys that listing, and is empty when it is no buy or costs
+-- over the max.
+function T.ListingButton(v, row)
+  if v.kind ~= "buy" and v.kind ~= "check" or row.unitPrice > (v.max or 0) then return "" end
+  return L["Buy %d for %s"]:format(row.qty, coins(row.buyout or row.unitPrice))
+end
+
 -- ## How each step was made --------------------------------------------------------------------------------
 
 function T.Explain(v, i)

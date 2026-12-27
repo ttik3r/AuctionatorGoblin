@@ -1297,17 +1297,18 @@ end)
 
 -- The server refused a sent bid (AUCTION_HOUSE_SHOW_ERROR: not enough money, already sold, ...): nothing
 -- was bought, so its tag must not go to a manual buy of the item. An error later than SEARCH_TIMEOUT after
--- the bid is not about it.
+-- the bid is not about it. The error does not name the bid and may be about something else: BID_PLACED, which names its
+-- auction, still counts it; ITEM_PURCHASED, which names the item alone, does not.
 A.Events.Register("AUCTION_HOUSE_SHOW_ERROR", function()
   local b = sentBid
   sentBid = nil
-  if b and now() - b.t <= S.SEARCH_TIMEOUT then unstash(b); bids[b.auctionID] = nil end
+  if b and now() - b.t <= S.SEARCH_TIMEOUT then unstash(b); b.failed = true end
 end)
 
 A.Events.Register("ITEM_PURCHASED", function(_, itemID)
   if sentBid and sentBid.itemID == itemID then sentBid = nil end
   for id, b in pairs(bids) do
-    if b.itemID == itemID then bids[id] = nil; fire("bought", b); return end
+    if b.itemID == itemID and not b.failed then bids[id] = nil; fire("bought", b); return end
   end
 end)
 

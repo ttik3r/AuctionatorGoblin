@@ -17,8 +17,9 @@ return function(A, eq, fresh, NOW)
       gold = { ["Corin-PvP"] = { [D - 5] = 100, [D - 4] = 120, [D - 3] = 130 },
                ["Corin Duskmane-PvP"] = { [D - 3] = 140, [D - 2] = 150, [D - 1] = 160 } },
       worth = { ["Corin-PvP"] = { [D - 3] = 300 }, ["Corin Duskmane-PvP"] = { [D - 3] = 310, [D - 1] = 330 } },
-      inv = { ["Corin-PvP"] = { bags = { [1] = 5 }, mail = { [2] = 2 }, t = { bags = 10, mail = 10 } },
-              ["Corin Duskmane-PvP"] = { bags = { [1] = 9 }, t = { bags = 20 } } },
+      inv = { ["Corin-PvP"] = { bags = { [1] = 5 }, mail = { [2] = 2 }, t = { bags = 10, mail = 10 },
+                due = { { 3, 4, 9 }, { 3, 5, 11 } } },
+              ["Corin Duskmane-PvP"] = { bags = { [1] = 9 }, t = { bags = 20 }, due = { { 3, 6, 21 } } } },
       owned = { ["Corin-PvP"] = { t = 5, list = {} } },
       profSkill = { ["Corin-PvP"] = { Cooking = { cur = 50, t = 5 } } },
       reputation = { ["Corin-PvP"] = { [576] = 4 } },
@@ -43,6 +44,7 @@ return function(A, eq, fresh, NOW)
   eq(db.worth["Corin Duskmane-PvP"][D - 3], 310, "same for net worth")
   eq(db.inv["Corin Duskmane-PvP"].bags[1], 9, "holdings: the newer snapshot of a place wins")
   eq(db.inv["Corin Duskmane-PvP"].mail[2], 2, "holdings: a place only the first-name key had comes over")
+  eq(A.Inventory.Due(db, 3, 30), 11, "bought and in the mail: both keys', less what the inbox reading has")
   eq(db.owned["Corin Duskmane-PvP"].t, 5, "owned moves")
   eq(db.profSkill["Corin Duskmane-PvP"].Cooking.cur, 50, "profession skill moves")
   eq(db.reputation["Corin Duskmane-PvP"][576], 4, "reputation moves")

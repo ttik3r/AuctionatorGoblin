@@ -378,6 +378,14 @@ local function invCombine(dst, src)
       dst[loc], dst.t[loc] = src[loc], st[loc]
     end
   end
+  -- bought and still in the mail: what came after the inbox reading kept above
+  local due
+  for _, t in ipairs({ dst, src }) do
+    for _, d in ipairs(type(t.due) == "table" and t.due or {}) do
+      if (d[3] or 0) > (dst.t.mail or 0) then due = due or {}; due[#due + 1] = d end
+    end
+  end
+  dst.due = due
   if src.free ~= nil and (dst.free == nil or (st.free or 0) > (dst.t.free or 0)) then
     dst.free, dst.t.free = src.free, st.free
   end

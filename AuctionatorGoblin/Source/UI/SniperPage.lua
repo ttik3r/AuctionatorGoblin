@@ -1189,8 +1189,8 @@ function UI.CreateSniperPage(parent, ctx)
     if row.dbKey then
       if pendingFor(row) then return buyLabel(row), buyEnabled(row) end
       if not Sn.Ready() then return T.Button(nil, nil, false) end
-      if v.kind ~= "buy" and v.kind ~= "check" then return "" end
-      return L["Buy %d for %s"]:format(row.qty, U.CoinsShort(row.buyout or row.unitPrice)), buyEnabled(row)
+      local text = T.ListingButton(v, row)
+      return text, text ~= "" and buyEnabled(row)
     end
     local step, info = F.Step(id, true)
     local text, on = T.Button(step, info, Sn.Ready())

@@ -52,6 +52,7 @@ return function(A, eq, fresh, NOW)
   local noList = market(); noList.list = nil
   p = choose(noList, rows({ 2600, 5 })); eq(p.verdict, "skip", "no safe price: skip")
   p = choose(market(), rows({ 2600, 5 }), { cap = 0 }); eq(p.why, "held", "you hold a day of sales already: skip")
+  p = choose(market({ perDay = 0 }), rows({ 2600, 5 })); eq(p.qty, 0, "never sells: no buy"); eq(p.why, "idle", "never sells: says why")
   p = choose(market(), rows({ 2600, 5 }), { budget = 100 }); eq(p.why, "gold", "no gold for one: skip")
   -- gear: whole listings only
   p = choose(market({ perDay = 60 }), rows({ 2600, 20 }, { 2700, 3 }), { commodity = false, cap = 15 })
@@ -143,6 +144,8 @@ return function(A, eq, fresh, NOW)
   local g = F.Groups()
   eq(#g.check, 2, "deals: a cheap item sold by the hundred is one, a few coppers is not")
   eq(g.check[1].itemID, 100, "deals: the most profit first")
+  item(203, { sales = 0 }); quality[203].perDay = nil
+  eq(F.View(203).why, "idle", "an item none of which ever sold is no deal")
   local v = F.View(100)
   eq(v.kind, "check", "before a check: worth checking"); eq(v.plan, nil, "before a check: no totals")
   eq(v.each, 4085 - 2600, "before a check: the profit on one"); eq(F.Step(100), "check", "the button checks the price")

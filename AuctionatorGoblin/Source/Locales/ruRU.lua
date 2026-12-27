@@ -3896,4 +3896,5 @@ AGB.AddLocale({ "ruRU" }, function(L)
   L["Today's prices are missing. Scan the AH with Auctionator to find deals."] = "Нет сегодняшних цен. Просканируйте аукцион через Auctionator, чтобы найти сделки."
   L["No scan yesterday, so a low price now may be the new price. Deals show again with a scan each day."] = "Вчера не было скана, поэтому низкая цена сейчас может быть новой обычной. Сделки снова появятся, если сканировать каждый день."
   L["Nothing is cheap enough now. Look again after the next scan."] = "Сейчас ничего достаточно дешёвого нет. Загляните после следующего скана."
+  L["None sold between your scans."] = "Между сканами ничего не продано."
 end)

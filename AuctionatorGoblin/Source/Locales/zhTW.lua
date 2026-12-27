@@ -3896,4 +3896,5 @@ AGB.AddLocale({ "zhTW" }, function(L)
   L["Today's prices are missing. Scan the AH with Auctionator to find deals."] = "缺少今天的價格。用 Auctionator 掃描拍賣場來尋找好價。"
   L["No scan yesterday, so a low price now may be the new price. Deals show again with a scan each day."] = "昨天沒有掃描，現在的低價可能就是新的價格。每天掃描一次，好價就會再次顯示。"
   L["Nothing is cheap enough now. Look again after the next scan."] = "現在沒有足夠便宜的物品。下次掃描後再來看。"
+  L["None sold between your scans."] = "兩次掃描之間沒有售出。"
 end)

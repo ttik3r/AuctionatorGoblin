@@ -15,7 +15,7 @@
 --   Choose(m, rows, o)     the plan. rows: { unit, qty, buyout }, cheapest first; o: { cap, budget, commodity, truncated }.
 --                          { qty, cost, top, low, list, wall, ahead, hours, back (after the cut), profit, max, verdict, why }
 --                          verdict: "buy", "wait" (the cheapest is up to NEAR over the max) or "skip" with why: "held",
---                          "none", "dear", "gold", "margin" or DealMath's reason for no safe price
+--                          "idle" (never sells), "none", "dear", "gold", "margin" or DealMath's reason for no safe price
 --   Groups(now)            { check = rows, wait = rows, skip = rows } of { itemID, view }
 --   View(itemID, now)      one deal: { itemID, kind ("check" | "buy" | "wait" | "skip"), why, usual, current, age (days), max,
 --                          list, each, volume, perDay, held, cap, trust, plan, t (time of the check), bought, spent, done
@@ -90,7 +90,7 @@ function F.Choose(m, rows, o)
   best.list, best.wall, best.ahead = offer()
   local max, affordable = F.MaxPrice(m, m.list), true
   for i, r in ipairs(rows) do
-    if r.unit > max or qty >= o.cap then break end
+    if r.unit > max or qty >= o.cap or m.perDay == 0 then break end
     local n = math.min(r.qty, o.cap - qty)
     if o.commodity then
       if o.budget then
@@ -114,6 +114,7 @@ function F.Choose(m, rows, o)
   if best.qty > 0 then best.verdict = "buy"; return best end
   best.verdict = "skip"
   if not m.list then best.why = m.reason or "noPrice"
+  elseif m.perDay == 0 then best.why = "idle"
   elseif o.cap <= 0 then best.why = "held"
   elseif not best.low then best.why = "none"
   elseif best.low > max * F.NEAR then best.why = "dear"
@@ -129,8 +130,9 @@ local function market(itemID, now)
   local ah = Sn.ResaleAH()
   local q = DM.Quality(tostring(itemID), now, ah)
   if not (q and q.price and q.price > 0) then return nil end
+  local perDay = DM.SalesPerDay(itemID, now, ah) or q.sales == 0 and 0 or nil -- 0: scanned often enough, and none ever sold
   return { itemID = itemID, ah = ah, q = q, usual = q.price, list = DM.SellPrice(q, true), reason = q.reason, cut = Sn.Cut(ah),
-    pct = Sn.DefaultPct(), perDay = DM.SalesPerDay(itemID, now, ah) }
+    pct = Sn.DefaultPct(), perDay = perDay }
 end
 
 -- Units a flip may still hold: F.DAYS of sales (one when unknown) less what you have. Returns it and what you have.
@@ -163,6 +165,7 @@ end
 local function judge(v, q)
   if not v.list then return "skip", q.reason or "noPrice" end
   if not (v.current and v.age == 0) then return "skip", "old" end
+  if v.perDay == 0 then return "skip", "idle" end
   if v.cap <= 0 then return "skip", "held" end
   if v.current > v.max * F.NEAR then return "skip", "dear" end
   if v.current > v.max then return "wait" end

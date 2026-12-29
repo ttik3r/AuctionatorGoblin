@@ -725,12 +725,12 @@ function SA.ReadSlot(api, bag, slot)
     local ok, v = pcall(api.info, bag, slot)
     if not ok or type(v) ~= "table" then return nil end
     e = { itemID = v.itemID, link = v.hyperlink, count = v.stackCount or 1, bound = v.isBound == true,
-      openable = v.hasLoot == true, noValue = v.hasNoValue == true, locked = v.isLocked == true }
+      openable = v.hasLoot == true, noValue = v.hasNoValue == true, locked = v.isLocked == true, quality = v.quality }
   else
-    local ok, tex, count, locked, _, _, lootable, link, _, noValue, itemID = pcall(api.info, bag, slot)
+    local ok, tex, count, locked, quality, _, lootable, link, _, noValue, itemID = pcall(api.info, bag, slot)
     if not ok or (tex == nil and link == nil) then return nil end
     e = { itemID = itemID or (type(link) == "string" and U.ItemIDFromLink(link)) or nil, link = link,
-      count = count or 1, openable = lootable == true, noValue = noValue == true, locked = locked and true or false }
+      count = count or 1, openable = lootable == true, noValue = noValue == true, locked = locked and true or false, quality = quality }
   end
   if type(e.itemID) ~= "number" then return nil end
   if type(e.link) ~= "string" or not readable(e.link) then e.link = nil end

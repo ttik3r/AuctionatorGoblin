@@ -80,7 +80,7 @@ M.LIST = {
     uses = { { "minimap", L["no mail lines on the button's tooltip"] } } },
   { key = "mailhelper", group = "around", label = L["Mail helper"],
     note = L["The Send Mail panel that fills a mail for an alt, and the Take gold button.\nIt never sends: you press Send."],
-    uses = { { "disenchant", L["with no bag addon, nothing goes to the enchanter"] } } },
+    uses = { { "disenchant", L["without a bag category for it, nothing goes to the enchanter"] } } },
 }
 
 local BY_KEY = {}

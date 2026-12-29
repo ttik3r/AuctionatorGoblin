@@ -1496,7 +1496,7 @@ local function buildSections(add, page)
 
     b:feature("mailhelper", { fill = function(o)
       local MH = A.MailHelper
-      o:note(L["At the mailbox, a panel beside Send Mail fills a mail to each category's alt. You press Send.\nAn item is in a category when your bag addon's category name holds the word (Bagnon: a rule)."])
+      o:note(L["At the mailbox, a panel beside Send Mail fills a mail to each category's alt. You press Send.\nAn item is in a category when your bag addon's category name holds the word (Bagnon: a rule).\nWith no such category, the sell verdict picks. Items you put in another category by hand stay."])
       local function alts()
         local list = { { value = "", text = L["None"] } }
         for _, name in ipairs(MH.Alts(A.DB.Get())) do list[#list + 1] = { value = name, text = MH.ClassName(name) } end
@@ -1509,7 +1509,7 @@ local function buildSections(add, page)
         o:dropdown(rt.label .. " items go to", alts, function() return MH.Alt(i) or "" end,
           function(v) MH.SetAlt(i, v); UI.RefreshMailHelper() end)
       end
-      o:key("mailNoFallback"):check(L["With no bag addon, use the sell verdict (AH alt or enchanter)"],
+      o:key("mailNoFallback"):check(L["Without a bag category, use the sell verdict (AH alt or enchanter)"],
         function() return MH.Fallback() end, function(v) MH.SetFallback(v); UI.RefreshMailHelper() end, nil, true)
       local foundNote = o:sub("")
       o:reg(function()

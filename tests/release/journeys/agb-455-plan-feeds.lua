@@ -1,6 +1,6 @@
 -- Plan feeds (AGB-455): a ready profession cooldown of another character, a crate fill for Merchant's Favor and a
 -- cross-AH flip are Plan actions with their own chip and confidence; their button opens Crafts > Cooldowns, Crates or
--- Sniper > Flips and nothing is bought, crafted or posted.
+-- Flip > Cross-AH and nothing is bought, crafted or posted.
 
 local function planView(P) return P.view().pages.goldmaking.planView end
 local function page(P) return P.view().pages.goldmaking end
@@ -169,7 +169,7 @@ return {
     if P.expect(rf, "the flip has a row") then
       P.click(rf)
       P.see("trust medium", "the reason names the flip's trust")
-      P.eq(pv.go:GetText(), "Open in Sniper", "the button opens Sniper")
+      P.eq(pv.go:GetText(), "Open in Flip", "the button opens Sniper")
       P.click(pv.go)
       local dp = page(P)
       P.eq(dp.mode, "snipe", "Sniper opens")

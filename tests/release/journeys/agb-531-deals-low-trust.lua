@@ -1,4 +1,4 @@
--- Sniper > Deals and Show low-trust (AGB-531, reported by ttik3r): the Deals list leaves out the deals whose Trust is Low until the
+-- Flip > Deals and Show low-trust (AGB-531, reported by ttik3r): the Deals list leaves out the deals whose Trust is Low until the
 -- player clicks Show low-trust, the Deals (N) count and the toggle's label follow what is listed, and every row shows its
 -- Trust score in a sortable column that reads like the detail pane and the Deals you bought line.
 local GOOD, BAIT = 7077, 7078

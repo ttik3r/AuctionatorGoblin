@@ -101,7 +101,7 @@ function D.Build(a, opts)
     local sub
     if kind == "flips" then sub = L["Earlier scan, %s"]:format(ago(a.age))
     elseif a.source == "picks" then sub = L["Auctionator, %s"]:format(ago(num(a.seen)))
-    elseif a.seenAt then sub = L["Sniper scan, %s"]:format(U.Ago(now - a.seenAt)) end
+    elseif a.seenAt then sub = L["Flip scan, %s"]:format(U.Ago(now - a.seenAt)) end
     row(kind == "flips" and L["Buy at %s"]:format(ahName(a.buyAH)) or L["Lowest listing"], sub, unit)
     if qty > 1 then parts() end
     row(kind == "flips" and L["Sell at %s"]:format(ahName(a.sellAH)) or L["Market value"], L["safe 14-day price"], sellUnit)

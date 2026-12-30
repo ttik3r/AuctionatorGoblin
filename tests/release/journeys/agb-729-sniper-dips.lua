@@ -1,4 +1,4 @@
--- Which dips Sniper > Deals recommends (AGB-670 scan gap, AGB-683 flood minimum, AGB-684 thin items held low, the Min
+-- Which dips Flip > Deals recommends (AGB-670 scan gap, AGB-683 flood minimum, AGB-684 thin items held low, the Min
 -- listed per day default of 3): the player opens Deals on known Auctionator prices and reads which items are on the list.
 local A_ID, B_ID, C_ID = 2771, 2772, 4306
 local USUAL, DIP = 280000, 150000
@@ -22,7 +22,7 @@ local function prices(P, id, usual, o)
   P.db().candles[key] = nil
 end
 
--- Auctionator holds these items only; the player opens Sniper > Deals after its scan. Returns the page.
+-- Auctionator holds these items only; the player opens Flip > Deals after its scan. Returns the page.
 local function openDeals(P, items)
   P.game("the player keeps to buying", function()
     for _, m in ipairs({ "disenchant", "vendor", "crafts" }) do P.A.Modules.Set(m, false) end
@@ -117,7 +117,7 @@ return {
       P.expect(listed(P, dp, B_ID), "3 a day is recommended without touching a setting")
       P.expect(not listed(P, dp, C_ID), "2 a day is not")
 
-      P.step("Settings > Prices and deals > Deals and the Sniper > Min listed per day: 5")
+      P.step("Settings > Prices and deals > Deals and Flip > Min listed per day: 5")
       P.open("settings")
       if not P.settingsCard("market", "sniper") then return end
       local rec = P.view().pages.settings.keys.sniperMinVolume

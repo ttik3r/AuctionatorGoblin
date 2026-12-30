@@ -799,7 +799,7 @@ return function(A, eq, fresh, NOW)
     eq(a.target.kind, "flip", "a click opens the flip"); eq(a.target.key, "301", "its row"); eq(a.target.dir, "toBW", "and direction")
     eq(a.source, "flips", "source"); eq(R.kinds.flips, 1, "the chip counts it")
     eq(asked[1], "301@blackwater", "the market asked is the selling AH's")
-    eq(P.KINDS.flips.tool, "Sniper", "the button opens Sniper")
+    eq(P.KINDS.flips.tool, "Flip", "the button opens the window's Flip tab")
     -- the why names both AHs and the price
     eq(a.whyEn:find("buy at faction AH, resell at Blackwater, net", 1, true) ~= nil
       and a.whyEn:find("trust high 80", 1, true) ~= nil, true, "the why names the buy and sell AH and the trust: " .. a.whyEn)

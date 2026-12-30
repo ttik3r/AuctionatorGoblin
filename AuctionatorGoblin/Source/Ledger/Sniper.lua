@@ -202,7 +202,7 @@ function S.Ready()
 end
 
 local function guard()
-  if not A.Modules.On("sniper") then return false, L["Sniper is off"] end
+  if not A.Modules.On("sniper") then return false, L["Flip is off"] end
   if not S.Ready() then return false, L["AH is closed"] end
   return true
 end

@@ -74,7 +74,7 @@ return {
     end
     P.look("Stats > Capital net columns")
 
-    P.step("Sniper > Flips: the Sell column is Net")
+    P.step("Flip > Cross-AH: the Sell column is Net")
     local db, M = P.db(), A.Market
     local day, now = M.DayOf(time()), time()
     P.game("two items have prices on both auction houses", function()
@@ -95,7 +95,7 @@ return {
     local dp = P.view().pages.goldmaking
     P.click(dp.flipsChip)
     P.see(A.L["Net"]:upper(), "the Flips list has a Net column")
-    noCut("Sniper > Flips")
+    noCut("Flip > Cross-AH")
     P.look("Sniper Flips net column", { P.window() })
 
     P.step("Plan: a Disenchant action's reason says 'net', not 'after the cut'")

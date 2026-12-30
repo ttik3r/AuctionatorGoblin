@@ -216,9 +216,9 @@ return {
       P.look("plan 2g, wide")
       P.size(960, 588)
 
-      P.step("Open Sniper from the no-scan banner")
-      P.click("Open Sniper")
-      P.eq(A.DB.Get().settings.goldTab, "sniper", "Open Sniper lands on the Sniper tool")
+      P.step("Open Flip from the no-scan banner")
+      P.click("Open Flip")
+      P.eq(A.DB.Get().settings.goldTab, "sniper", "Open Flip lands on the Sniper tool")
       P.see("Open the AH to scan")
       P.step("back to Plan")
       P.open("plan")
@@ -908,7 +908,7 @@ return {
       P.see("Nothing to do right now",
         "the empty plan says there is nothing to do")
       P.see(pv.result.dropped .. " under 10% return", "the note counts the flips the plan left out")
-      P.see("Scan the AH in Sniper", "the banner points at the scan")
+      P.see("Scan the AH in Flip", "the banner points at the scan")
       P.look("plan, nothing returns enough")
 
       P.step("no Blackwater prices to flip")
@@ -921,10 +921,10 @@ return {
       P.eq(#pv.result.steps, 0, "there is still nothing to invest in")
       P.eq(pv.result.dropped, 0, "no flip is left out for its return")
       P.see("Nothing to do right now", "the empty plan says there is nothing to do")
-      P.see("Scan the AH in Sniper", "the banner points at the scan")
+      P.see("Scan the AH in Flip", "the banner points at the scan")
       P.look("plan, nothing to invest in")
-      P.click("Open Sniper")
-      P.eq(A.DB.Get().settings.goldTab, "sniper", "Open Sniper lands on the Sniper tool")
+      P.click("Open Flip")
+      P.eq(A.DB.Get().settings.goldTab, "sniper", "Open Flip lands on the Sniper tool")
     end,
   },
   {
@@ -979,7 +979,7 @@ return {
       local tip = P.hover(r.row) or ""
       P.expect(tip:find("Lead from Auctionator's scan today · not checked live", 1, true), "the row calls the pick a lead, says when the price was seen and that it is not checked live", tip)
       P.unhover()
-      P.see("Scan the AH in Sniper for live listings", "the banner points at a live scan")
+      P.see("Scan the AH in Flip for live listings", "the banner points at a live scan")
       P.look("plan with a Deals deal")
 
       P.step("Profit is the expected profit the summary adds up")
@@ -994,8 +994,8 @@ return {
 
       P.step("a click opens the deal in Sniper Deals")
       P.click(r.row)
-      P.see("Open in Sniper", "the detail offers Sniper")
-      P.click("Open in Sniper")
+      P.see("Open in Flip", "the detail offers Sniper")
+      P.click("Open in Flip")
       P.eq(A.DB.Get().settings.goldTab, "sniper", "the click lands on Sniper")
       P.expect(sniperPage(P).plist.frame:IsVisible(), "on the Deals list")
       P.expect(rowOf(P, sniperPage(P).plist, function(d) return d.itemID == ID end), "the deal's row is on screen")
@@ -2104,7 +2104,7 @@ return {
 
   {
     name = "agb-421-sniper-filters",
-    title = "A player narrows Sniper > Deals with Min profit and Max price, and finds them after a reload",
+    title = "A player narrows Flip > Deals with Min profit and Max price, and finds them after a reload",
     covers = { "agb-421-sniper-filters", "agb-512-terms" },
     features = { "Goblinomics tools" },
     boot = { pro = true },

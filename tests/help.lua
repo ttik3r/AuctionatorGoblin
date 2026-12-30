@@ -10,7 +10,7 @@ return function(A, eq, fresh, NOW)
     { section = "everyday", tab = "look", text = "Text size" },
     { section = "everyday", tab = "look", text = "Window scale" },
     { section = "everyday", tab = "minimap", text = "Show the minimap button" },
-    { section = "market", tab = "sniper", pro = true, text = "Sniper budget" },
+    { section = "market", tab = "sniper", pro = true, text = "Flip budget" },
     { section = "everyday", tab = "look", text = "Look Skin, text size, scale", kind = "section" },
     { section = "everyday", tab = "look", text = "TEXT SIZE" }, -- the same label in the same place counts once
   }
@@ -23,14 +23,14 @@ return function(A, eq, fresh, NOW)
   eq(select(2, SE.Search(index, "size zzz")), 0, "one word missing: no match")
   eq(select(2, SE.Search(index, "budget")), 0, "Goblinomics is not searched in Ledger mode")
   A.Mode.Set(true)
-  eq(texts((SE.Search(index, "BUDGET"))), "Sniper budget", "in Goblinomics mode it is")
+  eq(texts((SE.Search(index, "BUDGET"))), "Flip budget", "in Goblinomics mode it is")
   A.Mode.Set(false)
   hits, n = SE.Search(index, "s", 2)
   eq(#hits, 2, "the hits are capped")
   eq(n, 4, "the count is not")
   eq(select(2, SE.Search(index, "t.s")), 0, "the query is plain text, not a pattern")
   eq(SE.SearchPlace(index[1]), "General > Look", "a row's place is its section and card")
-  eq(SE.SearchPlace(index[4]), "Prices and deals > Deals and the Sniper", "a Goblinomics row's place names its card")
+  eq(SE.SearchPlace(index[4]), "Prices and deals > Deals and Flip", "a Goblinomics row's place names its card")
   eq(SE.SearchPlace({ section = "about", text = "x" }), "About", "a row of a section with no card is placed by the section")
 
   -- ## AGB-299: hits grouped by place, in the order each place first comes, with the sidebar heading
@@ -40,7 +40,7 @@ return function(A, eq, fresh, NOW)
     "General > Look|2|true", "Look gathers its two rows and its own record, wherever they came in the hits")
   eq(places[1].rows[2], index[2], "rows keep their order")
   eq(places[2].section .. "|" .. places[2].tab, "everyday|minimap", "the minimap card is a place of its own")
-  eq(places[3].place .. "|" .. places[3].tab, "Prices and deals > Deals and the Sniper|sniper", "a Goblinomics card is a place of its own")
+  eq(places[3].place .. "|" .. places[3].tab, "Prices and deals > Deals and Flip|sniper", "a Goblinomics card is a place of its own")
 
   -- the match runs, case-folded and merged
   local function runs(text, q)

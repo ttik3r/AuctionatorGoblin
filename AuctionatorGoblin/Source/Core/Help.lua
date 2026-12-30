@@ -58,9 +58,9 @@ H.TOPICS = {
       a = L["The way to sell the item that nets the most, given your sell chance."],
       link = { settings = "tooltips", tab = "tooltip" } },
   } },
-  { key = "sniper", title = L["Sniper buying"], q = {
-    { q = L["Where is the Sniper?"],
-      a = L["Turn on Goblinomics, then open Sniper in the window.\nAt the AH, the panel's Flip tab shows one deal at a time: what to buy, how many, and what to list it at."],
+  { key = "sniper", title = L["Buying with Flip"], q = {
+    { q = L["Where is Flip?"],
+      a = L["Turn on Goblinomics, then open Flip in the window.\nAt the AH, the panel's Flip tab shows one deal at a time: what to buy, how many, and what to list it at."],
       link = { settings = "market", tab = "sniper" } },
     { q = L["Does it buy on its own?"],
       a = L["Never. Each press does one thing: Scan runs one search, Buy checks the listing again, Confirm buys it."] },
@@ -99,7 +99,7 @@ H.TOPICS = {
     { q = L["Opening things"],
       a = L["/agb opens the window.\n/agb ledger, activity, market, bags or stats opens that page.\n/agb options opens Settings, /agb help this page."] },
     { q = L["Goblinomics"],
-      a = L["/agb pro on or off switches Goblinomics. /agb plan and /agb sniper open those pages."] },
+      a = L["/agb pro on or off switches Goblinomics. /agb plan opens Plan, /agb sniper opens Flip."] },
     { q = L["Your data"],
       a = L["/agb export, /agb import string, /agb restore and /agb size."] },
     { q = L["Everything else"],

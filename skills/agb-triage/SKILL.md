@@ -50,8 +50,8 @@ else, search by hand.
 | Mass opener took the mail | Postal or TSM took a mail before its invoice loaded: the row is "(estimated)", from the subject and money, with no cut or deposit, and is corrected when the invoice can be read. |
 | Filters and range | Range (7 days in Goblinomics, 30 days in Ledger mode until picked), character, auction house (faction 5% or Blackwater 15%), search. |
 | Ignored characters | Settings > Your data > Characters: ticked characters are left out of totals, lists and tooltips. |
-| Mode or module off | Flips, Capital, Crafts, Blackwater, Phases and the Sniper are Goblinomics only; the switch on each feature card in Settings turns a feature off. |
-| Auctionator | `/agb bug` says "Auctionator not loaded", or no scan yet: every price, market value and deal comes from Auctionator's data, and the addon never scans. The Sniper and deal lists leave out prices older than the Sniper's max age (`sniperMaxAgeDays`, 3 days). |
+| Mode or module off | Flips, Capital, Crafts, Blackwater, Phases and Flip (the `sniper` module) are Goblinomics only; the switch on each feature card in Settings turns a feature off. |
+| Auctionator | `/agb bug` says "Auctionator not loaded", or no scan yet: every price, market value and deal comes from Auctionator's data, and the addon never scans. Flip and the deal lists leave out prices older than Flip's max price age (`sniperMaxAgeDays`, 3 days). |
 | Imports | Journalator, Forever Profiteer, TSM or Auctionator posting imports add history; imported Auctionator posts have no outcome. `/agb import undo` removes the last import. |
 | Archive, lost postings | Records older than the archive setting move to the archive (`/agb archive restore`); a posting open past its duration + 30 days becomes `lost`, its deposit counted lost. |
 | Data "gone" | The blank-load guard restores `AGB_BAK` and warns in chat; `/agb restore previous` describes the copy. |

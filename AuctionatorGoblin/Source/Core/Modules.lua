@@ -37,8 +37,8 @@ M.LIST = {
     note = L["The Stats page and the Ledger tiles that open it. Records are still kept."],
     uses = { { "market", L["no Market button"] } } },
 
-  { key = "sniper", group = "tools", label = L["Sniper"], tool = "snipe",
-    note = L["The Sniper, its keys, Plan's buy rows and the AH panel's Flip and Mass buy tabs.\nDisenchant and Vendor use it to search the AH."] },
+  { key = "sniper", group = "tools", label = L["Flip"], tool = "snipe",
+    note = L["The window's Flip tab, its keys, Plan's buy rows and the AH panel's Flip tab.\nDisenchant and Vendor use it to search the AH."] },
   { key = "crafts", group = "tools", label = L["Crafts"], tool = "crafts", page = "levelup",
     note = L["The Crafts tab, the Level up tab, Plan's craft rows, its Auctionator List and the \"worth more as\" tooltip line."] },
   { key = "disenchant", group = "tools", label = L["Disenchant"], tool = "de",

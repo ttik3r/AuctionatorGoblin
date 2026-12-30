@@ -27,7 +27,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices. Prof
 
 - Two entry points: a narrow side panel docked to the AH window, and the full standalone window (minimap button, addon compartment, panel), usable away from the AH.
 - One title-bar switch changes the workspace between Ledger mode (Ledger, Activity, Market, Bags, Stats) and Goblinomics (trading navigation that opens on the Ledger page, with Activity, Bags and Stats as tabs too). Both use the same history, prices and watchlists.
-- The switch on each feature card in Settings turns that feature off, live: the Market, Bags and Stats pages, the Sniper, Crafts, Disenchant and Vendor tools, the Auction House panel, the minimap button, tooltip lines and the cooldown and mail alerts. Plan, Ledger, Activity, Settings and the price recorder are core.
+- The switch on each feature card in Settings turns that feature off, live: the Market, Bags and Stats pages, the Flip, Crafts, Disenchant and Vendor tools, the Auction House panel, the minimap button, tooltip lines and the cooldown and mail alerts. Plan, Ledger, Activity, Settings and the price recorder are core.
 - Data is account-wide SavedVariables; imports from Journalator, Forever Profiteer, TSM and Auctionator posts exist with undo.
 
 ## Capabilities and Constraints
@@ -40,7 +40,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices. Prof
 - Helpers that attach to a default Blizzard window (the AH helper panel, and any like it) always use the Classic skin. Other helpers either keep a fixed skin or follow the selected one.
 - The player's text size scales all UI; layouts must hold at the minimum window size and the largest text size.
 - Iterate in the browser playground before deploying. The HTML/CSS detector and live element picking do not apply: the playground draws the Lua UI on a canvas.
-- Terminology: Ledger mode, Goblinomics (name is fixed), Plan (the daily plan), Desk-style Ledger page, Activity, Market, Stats, Sniper, Crafts, Disenchant, Vendor, Bags, Blackwater (the 15% neutral AH).
+- Terminology: Ledger mode, Goblinomics (name is fixed), Plan (the daily plan), Desk-style Ledger page, Activity, Market, Stats, Flip, Crafts, Disenchant, Vendor, Bags, Blackwater (the 15% neutral AH).
 
 ## Brand Commitments
 

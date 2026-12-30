@@ -71,11 +71,11 @@ local function sniperLine(ctx)
   if not S or not S.scanned then
     local n = S and S.picks or 0
     if n > 0 then
-      return { key = "sniper", label = A.L["Sniper"], target = { tool = "snipe" },
+      return { key = "sniper", label = A.L["Flip"], target = { tool = "snipe" },
         text = A.L["%d %s"]:format(n, plural(n, A.L["deal"], A.L["deals"])),
         value = S.pickBest and math.floor(S.pickBest) or nil, signed = true, prefix = A.L["best "] }
     end
-    return { key = "sniper", label = A.L["Sniper"], text = A.L["No scan yet"], target = { tool = "snipe" } }
+    return { key = "sniper", label = A.L["Flip"], text = A.L["No scan yet"], target = { tool = "snipe" } }
   end
   local n, top = 0, nil
   for _, r in ipairs(S.rows or {}) do
@@ -85,7 +85,7 @@ local function sniperLine(ctx)
     end
   end
   if n == 0 then return nil end
-  return { key = "sniper", label = A.L["Sniper"], target = { tool = "snipe" },
+  return { key = "sniper", label = A.L["Flip"], target = { tool = "snipe" },
     text = A.L["%d %s from the last scan"]:format(n, plural(n, A.L["buy"], A.L["buys"])),
     value = top.estProfitUnit and math.floor(top.estProfitUnit) or nil, signed = true, prefix = A.L["best "] }
 end

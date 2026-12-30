@@ -5015,7 +5015,7 @@ end
 -- the Sniper tests below start from an empty list and no tagged deals (the playground ships both)
 A.DB.Get().sniper = {}
 for _, p in ipairs(A.DB.Get().purchases) do p.snipe = nil end
-goTo("Sniper", "goldmaking")
+goTo("Flip", "goldmaking")
 local dp = view.pages.goldmaking
 -- AGB-452: the footer under a Goldmaking list: "N shown, N profitable, total profit X, N low-trust hidden" counted from
 -- the rows the page listed (rows; field: their profit field; risky: the hidden count, nil for a page without the
@@ -5171,7 +5171,7 @@ do
     check(textOf(dp.picksSettings) == "Deal limits", "the view bar's button should read Deal limits")
     local hx, hy = dp.picksSettings:GetCenter()
     PG.mouseMove(hx, PG.SH - hy); tickSeconds(0.25)
-    check(visible(GameTooltip) and tipText():find("Opens Settings > Prices and deals >", 1, true) and tipText():find("Sniper", 1, true),
+    check(visible(GameTooltip) and tipText():find("Opens Settings > Prices and deals >", 1, true) and tipText():find("Deals and Flip", 1, true),
       "Deal limits: the tooltip should say it opens Settings: " .. tipText())
     PG.mouseMove(1, 1); tickSeconds(0.25)
     SP.Compute, s.sniperMinProfit, s.sniperMaxPrice = computeKept, minKept, maxKept
@@ -5195,6 +5195,7 @@ do
     both(3858, 100000, 30000) -- far under the resale price: a bait, low trust
     A.Data.Changed(); dp:RefreshSnipe()
     click(dp.flipsChip, "Flips"); tickSeconds(0.3); checkNoErrors("sniper flips")
+    check(plain(dp.flipsChip:GetText()):find("Cross-AH", 1, true) == 1, "the view between the two auction houses should be called Cross-AH: " .. tostring(dp.flipsChip:GetText()))
     check(db.settings.sniperView == "flips" and dp.flist.frame:IsShown() and not dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(),
       "Flips chip did not switch the view")
     check(not dp.minProfitBox:IsShown() and not dp.maxPriceBox:IsShown(), "Flips: the Deal limits should be hidden")
@@ -6072,7 +6073,7 @@ do
     check(PG.data.shoppingLists["(AGB) Crafts"] and #PG.data.shoppingLists["(AGB) Crafts"] > 0, "crafts shopping list not created")
   end
   check(dp:Export() and dp:Export():find("Materials", 1, true), "crafts export empty")
-  click(visibleButton("Sniper"), "Sniper mode (after crafts)")
+  click(visibleButton("Flip"), "Sniper mode (after crafts)")
   check(A.DB.Get().settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.clist.frame:IsShown(), "the Sniper should come back")
   check(not dp.minProfitButton:IsShown(), "Min profit button should hide outside Crafts")
 end
@@ -7380,7 +7381,7 @@ do
     SP.Compute = function()
       local rows = {}
       for i = 1, count do
-        local p = prices[i] or 25000 -- past the plan's own picks: a long Deals list for Open in Sniper to scroll
+        local p = prices[i] or 25000 -- past the plan's own picks: a long Deals list for Open in Flip to scroll
         rows[i] = { itemID = 9100 + i, key = tostring(9100 + i), itemName = "Pick " .. i, current = p, safe = 45000, value = 45000,
           volume = 20, pct = p / 45000, profit = 42750 - p, days = 5, held = 0, score = 42750 - p }
       end
@@ -7419,14 +7420,14 @@ do
       click(rowWhere(function(d) return d.source == "picks" end), "pick row"); tickSeconds(0.3)
       check(plain(pv.why:GetText()):find("not checked live", 1, true), "plan: the detail should say the pick was not checked live: " .. plain(pv.why:GetText()))
       checkDetail("pick", { "Lowest listing", "Auctionator,", "Market value", "safe 14-day price", "Net of the" })
-      -- Open in Sniper: the Deals list with the item, and the scan the Sniper holds stays
+      -- Open in Flip: the Deals list with the item, and the scan the Sniper holds stays
       local viewKept, scanKept = db.settings.sniperView, A.Sniper.HitsVersion()
       db.settings.sniperView = "list"
-      click(pv.go, "pick: Open in Sniper"); tickSeconds(0.3)
+      click(pv.go, "pick: Open in Flip"); tickSeconds(0.3)
       check(dp.mode == "snipe" and db.settings.sniperView == nil and dp.plist.frame:IsVisible(),
-        "plan: a pick's Open in Sniper should show Sniper > Deals, got mode " .. tostring(dp.mode))
-      check(A.Sniper.HitsVersion() == scanKept, "plan: a pick's Open in Sniper should keep the current scan")
-      -- a long Deals list: Open in Sniper scrolls to the item, last by score
+        "plan: a pick's Open in Flip should show Flip > Deals, got mode " .. tostring(dp.mode))
+      check(A.Sniper.HitsVersion() == scanKept, "plan: a pick's Open in Flip should keep the current scan")
+      -- a long Deals list: Open in Flip scrolls to the item, last by score
       count = 40
       local sniperMinKept = db.settings.sniperMinProfit
       db.settings.sniperMinProfit = 0 -- the stub's rows past the ninth make 35s: Deals hides rows under its Min profit
@@ -7438,7 +7439,7 @@ do
           shown = true
         end
       end)
-      check(shown, "plan: Open in Sniper should scroll Sniper > Deals to the item")
+      check(shown, "plan: Open in Flip should scroll Flip > Deals to the item")
       count = 1
       db.settings.sniperMinProfit = sniperMinKept
       db.settings.sniperView = viewKept
@@ -7531,10 +7532,10 @@ do
     local rowFl = rowWhere(function(d) return d.kind == "flips" end)
     check(rowFl ~= nil, "plan feeds: the flip row should be drawn")
     click(rowFl, "flip row"); tickSeconds(0.3)
-    check(plain(pv.go:GetText()) == "Open in Sniper" and pv.go:IsEnabled(), "plan feeds: the flip's button should read Open in Sniper, got " .. plain(pv.go:GetText()))
+    check(plain(pv.go:GetText()) == "Open in Flip" and pv.go:IsEnabled(), "plan feeds: the flip's button should read Open in Flip, got " .. plain(pv.go:GetText()))
     checkDetail("flips", { "Buy at ", "Sell at ", "Earlier scan,", "Buy 3 at" })
-    click(pv.go, "flip: Open in Sniper"); tickSeconds(0.3)
-    check(dp.mode == "snipe" and db.settings.sniperView == "flips" and dp.flist.frame:IsShown(), "plan feeds: a flip action should open Sniper > Flips, got mode " .. tostring(dp.mode))
+    click(pv.go, "flip: Open in Flip"); tickSeconds(0.3)
+    check(dp.mode == "snipe" and db.settings.sniperView == "flips" and dp.flist.frame:IsShown(), "plan feeds: a flip action should open Flip > Cross-AH, got mode " .. tostring(dp.mode))
     db.settings.sniperView = nil; dp:SetMode("plan"); tickSeconds(0.3)
     -- the chips filter them like any tool; the confidence floor hides the crate (a learned Favor is medium) under High
     click(visibleButton(P.KINDS.cooldown.chip .. " 1"), "cooldown chip off"); tickSeconds(0.3)
@@ -7713,12 +7714,12 @@ do
   local offKept = {}
   for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor", "cooldowns", "crates", "bags" }) do offKept[k] = M.On(k); M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
-  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns, Crates and Bags. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
+  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Flip, Crafts, Disenchant, Vendor, Cooldowns, Crates and Bags. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
   check(pv.modulesLink:IsShown(), "all tools off: the Settings link to the Sniper card should show")
   do
     local before = view.page
     click(pv.modulesLink, "Plan Settings link"); tickSeconds(0.2)
-    check(view.page == "settings" and view.pages.settings.section == "market" and view.pages.settings.cards.sniper.body.f:IsShown(), "the Plan link should open Settings at Prices and deals > Deals and the Sniper")
+    check(view.page == "settings" and view.pages.settings.section == "market" and view.pages.settings.cards.sniper.body.f:IsShown(), "the Plan link should open Settings at Prices and deals > Deals and Flip")
     view:SetPage(before); tickSeconds(0.2)
   end
   for k, v in pairs(offKept) do M.Set(k, v) end
@@ -7727,8 +7728,8 @@ do
   check(not pv.modulesLink:IsShown(), "the Settings link should hide once a tool is on")
   -- no scan: the banner's button opens Sniper
   if pv.banner:IsShown() then
-    click(pv.bannerButton, "Open Sniper"); tickSeconds(0.3)
-    check(db.settings.goldTab == "sniper" and dp.snipe:IsShown(), "the banner's Open Sniper should open Sniper")
+    click(pv.bannerButton, "Open Flip"); tickSeconds(0.3)
+    check(db.settings.goldTab == "sniper" and dp.snipe:IsShown(), "the banner's Open Flip should open Sniper")
     goTo("Goblinomics", "goldmaking"); click(visibleButton("Plan"), "Plan again"); tickSeconds(0.3)
   end
   -- export: one line per action, with what was left out
@@ -7841,7 +7842,7 @@ do
   goTo("Goblinomics", "goldmaking")
   click(visibleButton("Plan"), "Plan back")
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
-  click(visibleButton("Sniper"), "Sniper mode (after plan)")
+  click(visibleButton("Flip"), "Sniper mode (after plan)")
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
   click(visibleButton("Plan"), "Plan again")
   check(dp.plan:IsVisible(), "plan shown before /agb sniper")
@@ -8058,7 +8059,7 @@ do
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
-  click(visibleButton("Sniper"), "Sniper after Plan"); tickSeconds(0.2)
+  click(visibleButton("Flip"), "Sniper after Plan"); tickSeconds(0.2)
 end
 
 -- Sniper > Disenchant (AHL-64): gear by profit if disenchanted; a row click searches (AH open) or lists it
@@ -8272,7 +8273,7 @@ do
     DD.LIMIT = realLimit; DD.ResetCache(); A.Data.Changed()
     click(visibleButton("Disenchant"), "Disenchant mode (limit back)"); tickSeconds(0.4); tickWalks()
   end
-  click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
+  click(visibleButton("Flip"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
 end
 
 -- Sniper > Vendor (AHL-74): items under the vendor price; the vendor price is stubbed on every item (the
@@ -8468,7 +8469,7 @@ do
   end
   C_Item.GetItemInfo = realInfo
   VD.ResetCache(); A.Data.Changed()
-  click(visibleButton("Sniper"), "Sniper mode (after vendor)"); tickSeconds(0.2); checkNoErrors("sniper after vendor")
+  click(visibleButton("Flip"), "Sniper mode (after vendor)"); tickSeconds(0.2); checkNoErrors("sniper after vendor")
 end
 
 -- Goblinomics > Crates (AHL-219): Waylaid Crates by gold per Merchant's Favor, Craftsman's Writs by gold per reputation.
@@ -8531,7 +8532,7 @@ do
   H.HomePrice = realHome
   db.inv[me].bags[248682] = nil
   A.Data.Changed()
-  click(visibleButton("Sniper"), "Sniper mode (after crates)"); tickSeconds(0.2); checkNoErrors("sniper after crates")
+  click(visibleButton("Flip"), "Sniper mode (after crates)"); tickSeconds(0.2); checkNoErrors("sniper after crates")
 end
 
 -- At large text in a small window, tool controls must stay inside the page without overlapping.
@@ -10044,7 +10045,7 @@ do
   -- Min profit: a typed amount is stored in copper, junk keeps the saved value, empty turns it off
   do
     open("market", "sniper")
-    check(visibleTexts():find("Min profit", 1, true), "min profit per deal is not in the Deals and the Sniper card")
+    check(visibleTexts():find("Min profit", 1, true), "min profit per deal is not in the Deals and Flip card")
     local e = sp.keys.dealMinProfit.control.edit
     local function enter(text) e:SetText(text); e:GetScript("OnEditFocusLost")(e) end
     enter("2g 50s"); check(sset.dealMinProfit == 25000, "min profit per deal: 2g 50s is not 25000 copper")
@@ -10372,7 +10373,7 @@ do
     check(sp.section == "yours" and sp.cards.profiles.frame:IsVisible() and visibleButton("New blank profile..."), "OpenSettings(yours, profiles) should open Your data > Profiles")
     A.UI.OpenSettings("mail", "mailhelper"); tickSeconds(0.3)
     check(sp.section == "mail" and sp.cards.mailhelper.frame:IsVisible(), "OpenSettings(mail, mailhelper) should open Mail > Mail helper")
-    check(sp.keys.dealChime and sp.keys.dealChime[1] == "market" and sp.keys.dealChime[2] == "sniper" and sp.keys.dealChime.control, "the deal chime row is on the Deals and the Sniper card")
+    check(sp.keys.dealChime and sp.keys.dealChime[1] == "market" and sp.keys.dealChime[2] == "sniper" and sp.keys.dealChime.control, "the deal chime row is on the Deals and Flip card")
     check(sp.keys.mailRoutes and sp.keys.mailRoutes[1] == "mail" and sp.keys.mailRoutes[2] == "mailhelper", "the Mail helper rows are tagged mail/mailhelper")
     local ctl = sp.keys.mailRoutes.control
     check(ctl and ctl.edit:IsEnabled(), "the Mail helper rows are live while the module is on")
@@ -10543,7 +10544,7 @@ do
     A.DB.ApplyData(data); tickSeconds(0.3)
     open("market", "sniper")
     local bd = sp.keys.sniperBudget.control
-    check(bd:GetText():find("3,333", 1, true), "a restored 3333g budget should show in Sniper budget, got '" .. tostring(bd:GetText()) .. "'")
+    check(bd:GetText():find("3,333", 1, true), "a restored 3333g budget should show in Flip budget, got '" .. tostring(bd:GetText()) .. "'")
     data.settings.sniperBudget, data.settings.goblinomics = nil, mode0 or nil
     A.DB.ApplyData(data); tickSeconds(0.3)
 
@@ -13931,12 +13932,12 @@ do
     sset.defaultTab = saved
     A.Mode.Set(true); tickSeconds(0.2)
   end
-  goTo("Sniper", "goldmaking")
+  goTo("Flip", "goldmaking")
   click(view.gob, "nav Goblinomics switch"); tickSeconds(0.2); checkNoErrors("mode off")
   check(not A.Mode.Pro() and sset.goblinomics == false, "the nav switch did not turn Goblinomics off")
   check(view.page == "ledger", "turning Goblinomics off on Sniper should land on the Ledger page, got " .. tostring(view.page))
   check(not view.gob:GetChecked() and not visible(view.tradeTabs.snipe), "trading navigation should be hidden")
-  check(not visibleButton("Sniper"), "no Sniper button in the nav in Ledger mode")
+  check(not visibleButton("Flip"), "no Sniper button in the nav in Ledger mode")
   view:SetPage("goldmaking")
   check(view.page == "ledger", "the Sniper page must not open in Ledger mode")
   -- the old and the new page names
@@ -14036,7 +14037,7 @@ do
   end
   -- the cards of Goblinomics: one group of controls each, shown only while its card is open
   local cards = {
-    { "market", "sniper", { "Default buy price", "Sniper budget", "max price age", "low-trust", "Mouse wheel", "Min listed per day", "Deals searched" } },
+    { "market", "sniper", { "Default buy price", "Flip budget", "max price age", "low-trust", "Mouse wheel", "Min listed per day", "Deals searched" } },
     { "crafting", "crafts", { "Crafts per Auctionator List" } },
     { "selling", "vendor", { "use-then-vendor margin", "List gear to use then vendor" } },
   }
@@ -14911,7 +14912,7 @@ do
   local gm = view.pages.goldmaking
   goTo("Goblinomics", "goldmaking")
   check(not visible(view.tabs.ledger) and not visibleButton("Goblinomics"), "trading must replace the Ledger nav, not add a tab")
-  local order = { "Plan", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates" } -- the Goldmaking tools; Bags is a page of its own
+  local order = { "Plan", "Flip", "Crafts", "Disenchant", "Vendor", "Crates" } -- the Goldmaking tools; Bags is a page of its own
   local last = -1
   for _, label in ipairs(order) do
     local b = visibleButton(label)
@@ -14922,7 +14923,7 @@ do
   end
   -- the whole Goblinomics row: Ledger, Activity, Market, Plan, the tools, Bags, Stats (AGB-365: Market left of Plan)
   do
-    local full = { "Ledger", "Activity", "Market", "Plan", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
+    local full = { "Ledger", "Activity", "Market", "Plan", "Flip", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -15002,7 +15003,7 @@ do
     check(visible(shop), "the AGB Shopping List button should return with Goblinomics")
     checkNoErrors("AGB Shopping List button modes")
   end
-  local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
+  local want = { Plan = "plan", Flip = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
   local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }
   for _, label in ipairs(order) do
     click(visibleButton(label), "sub-tab " .. label); tickSeconds(0.4); checkNoErrors("sub-tab " .. label)
@@ -15038,7 +15039,7 @@ do
   end
   A.Mode.Set(false); tickSeconds(0.2); goTo("Ledger", "ledger")
   check(not view.tabs.goldmaking or not visible(view.tabs.goldmaking), "Goldmaking tab shown in Ledger mode")
-  check(not view.tabs.sniper and not visibleButton("Sniper"), "a Sniper tab appears in Ledger mode")
+  check(not view.tabs.sniper and not visibleButton("Flip"), "a Sniper tab appears in Ledger mode")
   for _, k in ipairs({ "goldmaking", "sniper", "plan" }) do
     local printed = {}
     local oldPrint = A.Print
@@ -16367,7 +16368,7 @@ do
     M.Set("sniper", false)
     view:SetPage("activity"); tickSeconds(0.2)
     local out = lines(function() PG.slash("/agb sniper"); tickSeconds(0.2) end)
-    check(#out == 1 and count(out, offLine("Sniper")) == 1, "/agb sniper with Sniper off should print one line")
+    check(#out == 1 and count(out, offLine("Flip")) == 1, "/agb sniper with Sniper off should print one line")
     check(view.page == "activity", "/agb sniper with Sniper off must leave the page unchanged")
     out = lines(function() AGB_SnipeScan(); AGB_SnipeBuy() end)
     check(#out == 0, "the Sniper keys are silent with Sniper off")
@@ -18071,11 +18072,11 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /agb 
   check(undo and undo:GetTop() <= sp.scroll:GetTop() + 0.5 and undo:GetBottom() >= sp.scroll:GetBottom() - 0.5,
     "the row a hit opens is not inside the visible area")
   -- Goblinomics rows only in that mode; a hit there opens its card
-  sp.search:SetText("sniper budget"); tickSeconds(0.2)
+  sp.search:SetText("flip budget"); tickSeconds(0.2)
   check(sp.hits.more:GetText() == "No setting matches.", "Ledger mode searched the Goblinomics rows")
   A.Mode.Set(true); tickSeconds(0.3)
-  sp.search:SetText("sniper budget"); tickSeconds(0.2)
-  click(hit(SE.Place("market", "sniper") .. ": Sniper budget"), "search hit Sniper budget"); tickSeconds(0.3)
+  sp.search:SetText("flip budget"); tickSeconds(0.2)
+  click(hit(SE.Place("market", "sniper") .. ": Flip budget"), "search hit Flip budget"); tickSeconds(0.3)
   check(sp.section == "market" and sp.cards.sniper.frame:IsVisible(),
     "a Goblinomics hit did not open its card (section " .. tostring(sp.section) .. ")")
   A.Mode.Set(false); tickSeconds(0.3)

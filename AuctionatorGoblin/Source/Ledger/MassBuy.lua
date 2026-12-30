@@ -258,7 +258,7 @@ local function dropInflight()
 end
 
 function MB.Start(form)
-  if not A.Modules.On("sniper") then return false, L["Sniper is off"] end
+  if not A.Modules.On("sniper") then return false, L["Flip is off"] end
   if not A.Sniper.Ready() then return false, L["AH is closed"] end
   local o, why = MB.Validate(form)
   if not o then return false, why end
@@ -336,7 +336,7 @@ function MB.Press(owner)
   if not r or r.owner ~= owner then return false, L["Fill in the order and press Start."] end
   if r.ended and r.ended ~= "none" then return false, MB.EndText(r) end
   if r.paused then return false, L["Paused: press Resume to go on."] end
-  if not A.Modules.On("sniper") then return false, L["Sniper is off"] end
+  if not A.Modules.On("sniper") then return false, L["Flip is off"] end
   if not A.Sniper.Ready() then return note(L["AH is closed"], true) end
   sync()
   local f = r.inflight
@@ -363,7 +363,7 @@ function MB.Press(owner)
     r.awaiting = nil -- unanswered: this press searches again
   end
   if r.ended == "none" or not r.listings or now() - (r.searchedAt or 0) >= MB.STALE or not MB.Next(r) then return search() end
-  if A.Sniper.Pending() then return note(L["Finish or cancel the Sniper's purchase first."], true) end
+  if A.Sniper.Pending() then return note(L["Finish or cancel the purchase in the window's Flip tab first."], true) end
   local n = MB.Next(r)
   local hit = { itemID = r.itemID, link = n.link or r.link, unitPrice = n.unit, qty = n.qty, threshold = r.max,
     commodity = r.commodity, auctionID = n.auctionID, buyout = n.buyout, untagged = true, limit = r.limit }

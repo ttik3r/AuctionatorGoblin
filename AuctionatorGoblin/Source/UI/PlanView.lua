@@ -139,7 +139,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   local banner = S.Panel(f, { role = "side" })
   local bannerText = S.Text(banner, S.FONT, "LEFT", C.gold)
   bannerText:SetWordWrap(false)
-  local bannerBtn = S.FitWidth(S.Button(banner, A.L["Open Sniper"], 96, nil, function() if opts.openSniper then opts.openSniper() end end), 96)
+  local bannerBtn = S.FitWidth(S.Button(banner, A.L["Open Flip"], 96, nil, function() if opts.openSniper then opts.openSniper() end end), 96)
   view.banner, view.bannerButton = banner, bannerBtn
   banner:Hide()
 
@@ -566,8 +566,8 @@ function UI.CreatePlanView(parent, ctx, opts)
       return A.L["%s unused: "]:format(money(idle)) .. (n > 0 and table.concat(reasons, " · ", 1, n) or A.L["no other deal found"])
     end
     local unused = idle and unusedText(#reasons) or nil
-    local scanHint = A.L["Scan the AH in Sniper for live listings"]
-    view.bannerFull = unused and (noScan and (unused .. " · " .. scanHint) or unused) or A.L["Scan the AH in Sniper to find buys"]
+    local scanHint = A.L["Scan the AH in Flip for live listings"]
+    view.bannerFull = unused and (noScan and (unused .. " · " .. scanHint) or unused) or A.L["Scan the AH in Flip to find buys"]
     view.bannerTexts = { view.bannerFull, unused or scanHint }
     if idle then for n = #reasons - 1, 1, -1 do view.bannerTexts[#view.bannerTexts + 1] = unusedText(n) end end
     banner:SetShown(any and (idle or noScan) and true or false)
@@ -606,7 +606,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local amount, T = res.amount and res.amount + res.freed, res.totals -- the gold vendor sales free counts in (AGB-688)
     local msg, listMsg, listReason
     if not any then
-      msg = A.L["Plan uses Sniper, Crafts, Disenchant, Vendor, Cooldowns, Crates and Bags. Turn one on to start."]
+      msg = A.L["Plan uses Flip, Crafts, Disenchant, Vendor, Cooldowns, Crates and Bags. Turn one on to start."]
       listMsg = msg
     elseif amount and amount <= 0 then
       msg, listMsg = A.L["Type how much gold to invest."], A.L["Type how much gold to invest."]
@@ -630,7 +630,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       msg, listMsg = A.L["Nothing to do right now"], S.Quip()
       local lines = {}
       if not banner:IsShown() then
-        lines[1] = #reasons > 0 and table.concat(reasons, " \194\183 ") or A.L["Scan the AH in Sniper to find buys"]
+        lines[1] = #reasons > 0 and table.concat(reasons, " \194\183 ") or A.L["Scan the AH in Flip to find buys"]
       end
       if res.small > 0 then lines[#lines + 1] = A.L["Lower Min profit to see smaller deals (now %s)."]:format(money(minP)) end
       listReason = #lines > 0 and table.concat(lines, "\n") or nil

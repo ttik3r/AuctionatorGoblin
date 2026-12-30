@@ -92,14 +92,14 @@ P.HORIZONS = { quick = { hours = 48, label = L["2 days"] }, week = { hours = 168
 P.DEFAULT_HORIZON = "quick"
 
 P.KINDS = {
-  buy = { label = L["Buy to resell"], chip = L["Buy"], color = "green", order = 1, tool = "Sniper", module = "sniper", buys = true },
-  flips = { label = L["Cross-AH flip"], chip = L["Flips"], color = "green", order = 2, tool = "Sniper", module = "sniper", buys = true },
-  craft = { label = L["Craft and sell"], chip = L["Craft"], color = "orange", order = 3, tool = "Crafts", module = "crafts" },
-  cooldown = { label = L["Cooldown craft"], chip = L["Cooldown"], color = "orange", order = 4, tool = "Crafts", module = "cooldowns", needs = "crafts" },
-  de = { label = L["Buy to disenchant"], chip = L["Disenchant"], color = "green", order = 5, tool = "Disenchant", module = "disenchant", buys = true },
-  vendor = { label = L["Buy to vendor"], chip = L["Vendor"], color = "green", order = 6, tool = "Vendor", module = "vendor", buys = true },
-  merchant = { label = L["Buy from a merchant"], chip = L["Merchant"], color = "green", order = 8, tool = "Vendor", module = "vendor", buys = true, merchant = true },
-  crates = { label = L["Fill crates"], chip = L["Crates"], color = "gold", order = 7, tool = "Crates", module = "crates", needs = "recipes" },
+  buy = { label = L["Buy to resell"], chip = L["Buy"], color = "green", order = 1, tool = L["Flip"], module = "sniper", buys = true },
+  flips = { label = L["Cross-AH flip"], chip = L["Flips"], color = "green", order = 2, tool = L["Flip"], module = "sniper", buys = true },
+  craft = { label = L["Craft and sell"], chip = L["Craft"], color = "orange", order = 3, tool = L["Crafts"], module = "crafts" },
+  cooldown = { label = L["Cooldown craft"], chip = L["Cooldown"], color = "orange", order = 4, tool = L["Crafts"], module = "cooldowns", needs = "crafts" },
+  de = { label = L["Buy to disenchant"], chip = L["Disenchant"], color = "green", order = 5, tool = L["Disenchant"], module = "disenchant", buys = true },
+  vendor = { label = L["Buy to vendor"], chip = L["Vendor"], color = "green", order = 6, tool = L["Vendor"], module = "vendor", buys = true },
+  merchant = { label = L["Buy from a merchant"], chip = L["Merchant"], color = "green", order = 8, tool = L["Vendor"], module = "vendor", buys = true, merchant = true },
+  crates = { label = L["Fill crates"], chip = L["Crates"], color = "gold", order = 7, tool = L["Crates"], module = "crates", needs = "recipes" },
 }
 P.DE_LIMIT = 20 -- disenchant actions offered, best profit first
 P.VENDOR_LIMIT = 20 -- vendor actions offered, best profit first

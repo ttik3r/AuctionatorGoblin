@@ -1,4 +1,4 @@
--- Sniper > Flips (AGB-450): items cheaper on one auction house than they resell for on the other, in both directions,
+-- Flip > Cross-AH (AGB-450): items cheaper on one auction house than they resell for on the other, in both directions,
 -- with the profit after the selling AH's cut, the margin, the age of the buy price and a trust level. Low-trust rows
 -- stay hidden until the player shows them, and nothing on the list buys: to buy one the player opens the buy-side AH.
 local LINEN, RUNECLOTH, MITHRIL = 2589, 14047, 3858
@@ -25,7 +25,7 @@ end
 
 return {
   name = "agb-450-cross-ah-flips",
-  title = "A Goblinomics player opens Sniper > Flips, reads both directions, shows the low-trust rows, and buys nothing from the list",
+  title = "A Goblinomics player opens Flip > Cross-AH, reads both directions, shows the low-trust rows, and buys nothing from the list",
   covers = { "agb-450-cross-ah-flips" },
   features = { "Goblinomics tools" },
   boot = { pro = true },

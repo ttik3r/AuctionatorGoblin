@@ -1,7 +1,7 @@
 ---
 section: changed
 ---
-- **Sniper: scan results in sections (AGB-713).** You see what to buy first, and
+- **Flip: scan results in sections (AGB-713).** You see what to buy first, and
   what happened to everything else.
   - **Buy now:** how many your budget pays for, what they cost and the profit.
   - **Near your Buy at price:** up to 30% over it. Click one for its plan.

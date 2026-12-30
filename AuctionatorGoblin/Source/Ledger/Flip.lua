@@ -452,7 +452,7 @@ function F.Press(itemID, stay)
   local step, info = F.Step(itemID, stay)
   if not step then return false, L["No deal to check."] end
   if step == "next" then return true, "next", info end
-  if not A.Sniper.Ready() then return false, A.Modules.On("sniper") and L["AH is closed"] or L["Sniper is off"] end
+  if not A.Sniper.Ready() then return false, A.Modules.On("sniper") and L["AH is closed"] or L["Flip is off"] end
   local st = MB.Status()
   if (st.active or st.ended == "none") and st.owner ~= F.OWNER then return false, L["Stop the Mass buy run first."] end
   if runOf(itemID) and st.active and follows(st, time()) then return MB.Press(F.OWNER) end

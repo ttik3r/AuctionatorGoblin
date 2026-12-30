@@ -1344,7 +1344,7 @@ local function buildSections(add, page)
         end
         keyRow(L["Toggle window"], SE.ACTION)
         o:sub(L["Click the button, then press the key. Escape cancels."])
-        o:head(L["Sniper"])
+        o:head(L["Flip"])
         keyRow(L["Scan the next item"], "AGB_SNIPE_SCAN")
         keyRow(L["Buy next (press again to confirm)"], "AGB_SNIPE_BUY")
         keyRow(L["Mass buy next (press again to confirm)"], "AGB_MASS_BUY")
@@ -1676,14 +1676,14 @@ local function buildSections(add, page)
           function() return A.Chime.FlashOn(st()) end, function(v) st().flashOnDeal = v and true or nil end,
           function() return A.Chime.Enabled(st()) end, true)
         o:pro(function(g)
-          g:head(L["Sniper"])
+          g:head(L["Flip"])
           local snipePcts = {}
           for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
           g:key("sniperDefaultPct"):dropdown(L["Default buy price (% of market value)"], snipePcts, function() return A.Sniper.DefaultPct() end,
             function(v) st().sniperDefaultPct = v; A.Data.Changed() end, function(v) return string.format("%.0f%%", v * 100) end)
           local budgets = { { value = 0, text = L["Gold on hand"] } }
           for _, gold in ipairs({ 100, 500, 1000, 5000, 10000, 50000 }) do budgets[#budgets + 1] = { value = gold * 10000, text = gold .. "g" } end
-          g:key("sniperBudget"):dropdown(L["Sniper budget"], budgets, function() return st().sniperBudget or 0 end,
+          g:key("sniperBudget"):dropdown(L["Flip budget"], budgets, function() return st().sniperBudget or 0 end,
             function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
           local ages = { { value = 0, text = L["Never"] } }
           for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = (d == 1 and L["%s day"] or L["%sd"]):format(d) } end
@@ -1712,7 +1712,7 @@ local function buildSections(add, page)
               v = v >= 1 and v < 1e12 and v or nil -- Market.MinDealProfit reads 1e12 and over as off: store it as off
               if v ~= st().dealMinProfit then st().dealMinProfit = v; A.Data.Changed() end
             end, true)
-          g:sub(L["Deals that make less are hidden and left out of Plan.\nSniper counts the whole stack, crafts one craft, other deals one item.\nType 50s, 2g or 1g 50s; empty shows every deal."])
+          g:sub(L["Deals that make less are hidden and left out of Plan.\nFlip counts the whole stack, crafts one craft, other deals one item.\nType 50s, 2g or 1g 50s; empty shows every deal."])
         end)
       end })
 

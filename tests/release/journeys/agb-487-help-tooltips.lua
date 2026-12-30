@@ -147,7 +147,7 @@ return {
     P.eq(pv.help.tint, nil, "Plan: nothing to read, so the (?) is plain")
 
     P.open("snipe")
-    checkHelp("Sniper", "Sniper", { keys = { "Scan", "Wheel up", "Wheel down", "Right-click" } })
+    checkHelp("Flip", "Flip", { keys = { "Scan", "Wheel up", "Wheel down", "Right-click" } })
     P.open("crafts")
     checkHelp("Crafts", "Crafts", { keys = { "Right-click" } })
     P.open("de")

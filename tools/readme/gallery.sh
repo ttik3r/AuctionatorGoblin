@@ -162,7 +162,7 @@ capture() {
   if want goblinomics; then at "$V.tradeTabs.plan"; tap "Craft and sell"; win goblinomics; fi   # a row and why it is there
   if want activity; then at "$V.tradeTabs.activity"; win activity; fi
   if want results; then at "$V.tradeTabs.stats"; tap Results; win results; fi
-  if want sniper; then   # the demo dips sit at 72-84% of usual, so the buy price goes to 90% (Settings > Goblinomics > Sniper)
+  if want sniper; then   # the demo dips sit at 72-84% of usual, so the buy price goes to 90% (Settings > Prices and deals > Deals and Flip)
     lua "AGB.UI.Settings().sniperDefaultPct = 0.9; AGB.Data.Changed(); return 1" >/dev/null
     at "$V.tradeTabs.snipe"
     typein "$V.pages.goldmaking.minProfitBox" 1s; typein "$V.pages.goldmaking.maxPriceBox" 50g

@@ -108,7 +108,7 @@ watchlists, so you can switch any time.
 - **Keep it simple: Ledger mode** (the default). The accounting workspace: the Ledger page with today, this week and
   any range; Activity, every sale, purchase, expiry, cancel and other gold; Market, the price history of what you
   trade; Bags, what your bags are worth and where to sell each item; and Stats.
-- **Be a goblin: Goblinomics.** Adds the trading tools: Plan, what to do with an amount of gold; Sniper, deals from
+- **Be a goblin: Goblinomics.** Adds the trading tools: Plan, what to do with an amount of gold; Flip, deals from
   Auctionator's prices ranked by profit after the AH cut and your chance to sell; Crafts, Disenchant, Vendor and
   Crates.
 

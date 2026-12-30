@@ -1,7 +1,7 @@
 ---
 section: changed
 ---
-- **Sniper: click a scan result or a deal and read what to do (AGB-712).** The
+- **Flip: click a scan result or a deal and read what to do (AGB-712).** The
   pane beside the lists now opens with a plan.
   - **Verdict:** Buy now, Worth checking, Wait or Skip, with how sure it is.
   - **Buy:** how many, the most to pay for one, and the total.

@@ -96,7 +96,7 @@ return {
       P.step("Open the window in Goblinomics")
       P.open("ledger")
       local view = P.view()
-      local order = { "Ledger", "Activity", "Market", "Plan", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
+      local order = { "Ledger", "Activity", "Market", "Plan", "Flip", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
       local keys = { "ledger", "activity", "market", "plan", "snipe", "crafts", "de", "vendor", "crates", "bags", "stats" }
       local prev
       for i, key in ipairs(keys) do

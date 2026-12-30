@@ -44,7 +44,7 @@ into that release's milestone.
 
 4. **Test in game**, from the zip, not the repo: unzip into `Interface/AddOns/` of the WoW: Forever client,
    `/reload`, and go through the release's changes (`scripts/changelog.sh show`), an AH visit (post,
-   cancel, a Sniper scan), the mailbox and `/agb bug`. Nothing is tagged before it passes. The release test from
+   cancel, a Flip scan), the mailbox and `/agb bug`. Nothing is tagged before it passes. The release test from
    step 0 is not run again for the version bump; a fix goes into `release/$V` with a journey for its fragment, then
    `scripts/release-test.sh` on a local `release/$V` equal to `origin/release/$V`, and repeat from step 3.
 

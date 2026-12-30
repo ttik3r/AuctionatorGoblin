@@ -50,7 +50,7 @@ return {
     P.step("Settings: labels and notes say one thing, old wording is gone")
     local text = allSettings(P)
     for _, s in ipairs({
-      "Take gold button beside the Inbox", "Back beside the mail frame", "Sniper budget", "Min profit", "Deals searched per scan",
+      "Take gold button beside the Inbox", "Back beside the mail frame", "Flip budget", "Min profit", "Deals searched per scan",
       "My list: max price age", "Show low-trust listings",
       "Never suggested for sale.", "Hidden from tool lists and advice.", "Records and settings as one text",
       "Merges or replaces, after a safety copy", "Each profile has its own settings.", "Records, prices and My list are shared.",

@@ -42,9 +42,9 @@ local Q, U, M = A.Query, A.Util, A.Market
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
 local BAR_H = 30
--- The sub-tabs, in order: key, label. "snipe" is the Sniper tab (saved as goldTab "sniper"). The workspace's trading row
+-- The sub-tabs, in order: key, label. "snipe" is the Flip tab (saved as goldTab "sniper", its module and settings too). The workspace's trading row
 -- (UI/LedgerView.lua) draws one button per entry; this page has no selector of its own.
-local MODES = { { "plan", L["Plan"] }, { "snipe", L["Sniper"] }, { "crafts", L["Crafts"] }, { "de", L["Disenchant"] },
+local MODES = { { "plan", L["Plan"] }, { "snipe", L["Flip"] }, { "crafts", L["Crafts"] }, { "de", L["Disenchant"] },
   { "vendor", L["Vendor"] }, { "crates", L["Crates"] } }
 UI.GOLD_MODES = MODES
 local PANE_MIN = 300 -- the height that shows the detail pane's three steps and its button
@@ -490,7 +490,7 @@ function UI.CreateSniperPage(parent, ctx)
   viewBar:SetHeight(26)
   local picksChip = S.FitWidth(S.Button(viewBar, L["Deals"], 130, "compact", function() page:SetView("picks") end), 130)
   local listChip = S.FitWidth(S.Button(viewBar, L["My list"], 90, "compact", function() page:SetView("list") end), 90)
-  local flipsChip = S.FitWidth(S.Button(viewBar, L["Flips"], 90, "compact", function() page:SetView("flips") end), 90)
+  local flipsChip = S.FitWidth(S.Button(viewBar, L["Cross-AH"], 90, "compact", function() page:SetView("flips") end), 90)
   picksChip:SetPoint("LEFT", viewBar, "LEFT", 0, 0)
   listChip:SetPoint("LEFT", picksChip, "RIGHT", 6, 0)
   flipsChip:SetPoint("LEFT", listChip, "RIGHT", 6, 0)
@@ -501,7 +501,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.picksSettings = picksSettings
   picksSettings:HookScript("OnEnter", function(self)
     local tip = S.Tip(self, "ANCHOR_BOTTOM")
-    if tip then tip:Help({ title = L["Deal limits"], intro = L["Min listed per day and deals searched per scan."], foot = L["Opens Settings > Prices and deals > Deals and the Sniper"] }):Show() end
+    if tip then tip:Help({ title = L["Deal limits"], intro = L["Min listed per day and deals searched per scan."], foot = L["Opens Settings > Prices and deals > Deals and Flip"] }):Show() end
   end)
   picksSettings:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local slot = CreateFrame("Frame", nil, sn) -- the view's area: My list's add row and editor, or the Recommended list
@@ -778,7 +778,7 @@ function UI.CreateSniperPage(parent, ctx)
     local counts = {}
     for i, p in ipairs(parts) do counts[i] = p.text end
     local lines = { L["Looked at %d items, none a deal: %s"]:format(st.seen, table.concat(counts, " \194\183 ")),
-      L["Lower Min profit, change Deal limits, or change \"Default buy price\" in Settings > Prices and deals > Deals and the Sniper."] }
+      L["Lower Min profit, change Deal limits, or change \"Default buy price\" in Settings > Prices and deals > Deals and Flip."] }
     if st.lowProfit > 0 then lines[#lines + 1] = L["Current min profit: %s"]:format(U.CoinsShort(Picks.MinProfit(s))) end
     if st.notCheap > 0 then
       lines[#lines + 1] = L["Current Default buy price: %s%% of the market value"]:format(string.format("%.0f", Sn.DefaultPct() * 100))
@@ -898,7 +898,7 @@ function UI.CreateSniperPage(parent, ctx)
     local cal = A.Outcomes.Calibration(A.DB.Get(), time())
     self.calibration = cal
     if cal.deals.lots == 0 then
-      calibHead:SetText(L["Deals you bought: none yet. Sniper buys are followed to their resale here, by trust level."])
+      calibHead:SetText(L["Deals you bought: none yet. Flip buys are followed to their resale here, by trust level."])
       for _, b in ipairs(calibCells) do b:Hide() end
       return
     end
@@ -1525,7 +1525,7 @@ function UI.CreateSniperPage(parent, ctx)
   -- progress), the flips' item count and the scan's summary.
   local function snipeHelp(status)
     return {
-      title = L["Sniper"],
+      title = L["Flip"],
       status = status,
       intro = L["Deals from Auctionator's prices: at or under your share of the Market value, posted often, profitable, and you hold few."],
       sections = {
@@ -1553,7 +1553,7 @@ function UI.CreateSniperPage(parent, ctx)
   end
   local function flipsHelp(status)
     return {
-      title = L["Flips"],
+      title = L["Cross-AH"],
       status = status,
       intro = L["Items cheaper on one AH than they resell for on the other, both ways."],
       sections = {
@@ -1654,7 +1654,7 @@ function UI.CreateSniperPage(parent, ctx)
     if fv then
       local flips, hidden, compared = self:FlipRows()
       self.flips, self.flipsHidden = flips, hidden
-      flipsChip:SetLabel(L["Flips (%d)"]:format(#flips))
+      flipsChip:SetLabel(L["Cross-AH (%d)"]:format(#flips))
       flist:SetRows(flips)
       flist:SetEmptyText(hidden > 0 and L["Low-trust flips hidden: %d. Click Show low-trust to see them."]:format(hidden)
         or L["No flips: no item is cheaper on one AH than it resells for on the other.\nScan at your faction AH and at Blackwater: each needs prices."])
@@ -1666,7 +1666,7 @@ function UI.CreateSniperPage(parent, ctx)
       flipFooter:Set(counts)
     else
       self.flips, self.flipsHidden, self.flipLine = nil, nil, nil
-      flipsChip:SetLabel(L["Flips"])
+      flipsChip:SetLabel(L["Cross-AH"])
       flipFooter:Hide()
     end
     flipsChip.fit()

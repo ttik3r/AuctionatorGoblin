@@ -12,8 +12,8 @@ local NAME = "Auctionator Goblin"
 -- Strings the key binding screen reads (Bindings.xml).
 BINDING_HEADER_AGB = NAME
 BINDING_NAME_AGB_TOGGLE = L["Open or close the Auctionator Goblin window"]
-BINDING_NAME_AGB_SNIPE_SCAN = L["Goblinomics > Sniper: scan the next item"]
-BINDING_NAME_AGB_SNIPE_BUY = L["Goblinomics > Sniper: buy next (press again to confirm)"]
+BINDING_NAME_AGB_SNIPE_SCAN = L["Goblinomics > Flip: scan the next item"]
+BINDING_NAME_AGB_SNIPE_BUY = L["Goblinomics > Flip: buy next (press again to confirm)"]
 BINDING_NAME_AGB_MASS_BUY = L["Goblinomics > Mass buy: buy next (press again to confirm)"]
 _G["BINDING_NAME_CLICK AGBDEButton:LeftButton"] = L["Disenchant next"] -- the Disenchant helper's secure button
 BINDING_NAME_AGB_HELPER_DISENCHANTING = L["Services: open or close the Disenchanting window"]

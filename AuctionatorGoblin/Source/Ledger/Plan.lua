@@ -93,7 +93,7 @@ P.DEFAULT_HORIZON = "quick"
 
 P.KINDS = {
   buy = { label = L["Buy to resell"], chip = L["Buy"], color = "green", order = 1, tool = L["Flip"], module = "sniper", buys = true },
-  flips = { label = L["Cross-AH flip"], chip = L["Flips"], color = "green", order = 2, tool = L["Flip"], module = "sniper", buys = true },
+  flips = { label = L["Cross-AH flip"], chip = L["Cross-AH"], color = "green", order = 2, tool = L["Flip"], module = "sniper", buys = true },
   craft = { label = L["Craft and sell"], chip = L["Craft"], color = "orange", order = 3, tool = L["Crafts"], module = "crafts" },
   cooldown = { label = L["Cooldown craft"], chip = L["Cooldown"], color = "orange", order = 4, tool = L["Crafts"], module = "cooldowns", needs = "crafts" },
   de = { label = L["Buy to disenchant"], chip = L["Disenchant"], color = "green", order = 5, tool = L["Disenchant"], module = "disenchant", buys = true },

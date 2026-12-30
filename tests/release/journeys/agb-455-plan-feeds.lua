@@ -92,7 +92,7 @@ return {
     P.wait(3)
     local pv = planView(P)
     P.eq(plain(P, pv.chips.cooldown:GetText()), "Cooldown 2", "two ready cooldowns: Elowen's Mooncloth and Cassiel's transmute group")
-    P.eq(plain(P, pv.chips.flips:GetText()), "Flips 1", "one flip")
+    P.eq(plain(P, pv.chips.flips:GetText()), "Cross-AH 1", "one flip")
     P.eq(plain(P, pv.chips.crates:GetText()), "Crates 1", "one crate fill")
     local cd, flip, crate
     for _, a in ipairs(pv.result.actions) do
@@ -190,7 +190,7 @@ return {
     P.step("a chip turns a feed off")
     P.click(pv.chips.flips)
     P.expect(not actionOf(pv, "flips"), "Flips off: the flip leaves the Plan")
-    P.eq(plain(P, pv.chips.flips:GetText()), "Flips 1", "its chip still counts it")
+    P.eq(plain(P, pv.chips.flips:GetText()), "Cross-AH 1", "its chip still counts it")
     P.click(pv.chips.flips)
     P.expect(actionOf(pv, "flips"), "Flips on: it is back")
 

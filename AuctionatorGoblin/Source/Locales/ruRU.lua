@@ -52,7 +52,7 @@ AGB.AddLocale({ "ruRU" }, function(L)
   L["The way to sell the item that nets the most, given your sell chance."] = "Способ продать предмет с наибольшей чистой выручкой с учётом шанса продажи."
   L["Buying with Flip"] = "Покупка в «Перепродаже»"
   L["Where is Flip?"] = "Где «Перепродажа»?"
-  L["Turn on Goblinomics, then open Flip in the window.\nAt the AH, the panel's Flip tab shows one deal at a time: what to buy, how many, and what to list it at."] = "Включите Goblinomics и откройте «Перепродажа» в окне.\nНа аукционе вкладка «Перепродажа» на панели показывает по одной сделке: что купить, сколько и по какой цене выставить."
+  L["Turn on Goblinomics, then open Flip in the window.\nAt the AH, the panel's Flip tab shows one deal at a time: what to buy, how many, and what to list it at."] = "Включите Goblinomics и откройте «Перепродажу» в окне.\nНа аукционе вкладка «Перепродажа» на панели показывает по одной сделке: что купить, сколько и по какой цене выставить."
   L["Does it buy on its own?"] = "Он покупает сам?"
   L["Never. Each press does one thing: Scan runs one search, Buy checks the listing again, Confirm buys it."] = "Никогда. Каждое нажатие делает одно действие: Скан запускает один поиск, Купить перепроверяет лот, Подтвердить покупает его."
   L["What stops a buy that costs too much?"] = "Что не даст купить слишком дорогой лот?"

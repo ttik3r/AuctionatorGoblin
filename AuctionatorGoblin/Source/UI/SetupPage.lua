@@ -393,10 +393,9 @@ function UI.CreateSetupPage(parent, ctx)
       end
       y = y + 22 + 20
     end
-    local src = MH.Source()
-    local bag = src and MH.SOURCE_NAME[src]
-    altsHow:SetText(bag and L["At the mailbox, your %s Auction items go to the AH alt, Disenchant ones to the disenchanter.\nChange it in Settings > Mail > Mail helper."]:format(bag)
-      or L["At the mailbox, items to sell go to the AH alt, items to disenchant to the disenchanter.\nChange it in Settings > Mail > Mail helper."])
+    local picks = MH.PickText()
+    altsHow:SetText((picks ~= "" and picks .. "\n" or "")
+      .. L["At the mailbox, items to sell go to the AH alt, items to disenchant to the disenchanter.\nChange it in Settings > Mail > Mail helper."])
     altsGo:ClearAllPoints()
     altsGo:SetPoint("TOPRIGHT", altsF, "TOPRIGHT", 0, -y)
     altsHow:ClearAllPoints()
@@ -453,7 +452,13 @@ function UI.CreateSetupPage(parent, ctx)
     addonTiles[1]:Set({ name = "Auctionator", desc = L["Required. Prices, price history and Auctionator Lists."],
       status = found and L["Found"] or L["Not installed"], tone = found and "good" or "bad" })
     local bag = bagName()
-    addonTiles[2]:Set({ name = bag or L["Bag add-on"], desc = L["Its Auction and Disenchant categories feed the mail helper."],
+    local desc = L["Its Auction and Disenchant categories feed the mail helper."]
+    if bag then
+      local picks, feeds = MH.PickText()
+      if feeds == nil then desc = picks
+      else desc = (feeds and L["Feeds the mail helper."] or L["No category for the mail helper."]) .. (picks ~= "" and " " .. picks or "") end
+    end
+    addonTiles[2]:Set({ name = bag or L["Bag add-on"], desc = desc,
       status = bag and L["Found"] or L["Not installed"], tone = bag and "good" or nil, dim = not bag })
     addonsNote:SetText(L["Add-ons installed later are picked up by themselves (Settings > Your data > Integrations)."])
     layoutTiles(addonsF, addonTiles, addonsNote, addonsGo)

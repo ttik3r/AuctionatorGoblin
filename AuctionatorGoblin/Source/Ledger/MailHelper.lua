@@ -5,7 +5,9 @@
 -- then the category's search through Syndicator) or Bagnon (custom rules with a search; macro rules are never run).
 -- A route the bag addon has no such category for (AGB-739), and both with no bag addon, go by the sell verdict (route 1
 -- takes the items best posted on the AH, route 2 the ones best disenchanted) unless settings.mailNoFallback; what the
--- player filed by hand in another category stays. Soulbound, quest and openable items are never on a route.
+-- player filed by hand in another category stays. A bag addon that is there but cannot be read puts nothing on a route.
+-- Soulbound, quest, openable and ignored items are never on a route, nor items marked Keep, held for a SkillUp route,
+-- needed by Polestar or a profession tool in use, whatever category they are in.
 -- Fill(i) only fills the Send Mail frame: To: gets the alt and up to 12 of the route's items are attached; the player
 -- presses Send, then Fill again attaches the rest. FillTo(i) and SetTo(name) only write To: (AGB-362), for a mail the
 -- player fills by hand. Nothing here sends mail. The panel is UI/MailHelper.lua, with the To: alt menu and the
@@ -129,6 +131,7 @@ function MH.RouteFor(name)
   return nil
 end
 
+-- Its Items module (nil when it cannot be read) and the addon.
 local function betterBags()
   if type(LibStub) ~= "table" and type(LibStub) ~= "function" then return nil end
   local okl, ace = pcall(LibStub, "AceAddon-3.0", true)
@@ -137,7 +140,7 @@ local function betterBags()
   if not ok or type(addon) ~= "table" or type(addon.GetModule) ~= "function" then return nil end
   local okm, items = pcall(addon.GetModule, addon, "Items", true)
   if okm and type(items) == "table" and type(items.GetItemDataFromSlotKey) == "function" then return items, addon end
-  return nil
+  return nil, addon
 end
 MH.BetterBags = betterBags
 
@@ -147,10 +150,10 @@ local function bagnonSets()
   return nil
 end
 
--- The bag addon whose categories decide: "betterbags" | "baganator" | "bagnon" | nil.
+-- The bag addon that is there, readable or not: "betterbags" | "baganator" | "bagnon" | nil.
 function MH.Source()
-  if betterBags() then return "betterbags" end
-  if type(BAGANATOR_CONFIG) == "table" and Baganator ~= nil then return "baganator" end
+  if select(2, betterBags()) then return "betterbags" end
+  if Baganator ~= nil then return "baganator" end
   if bagnonSets() then return "bagnon" end
   return nil
 end
@@ -167,13 +170,20 @@ local function mark(has, name)
   end
 end
 
--- The addon's categories cannot be read: no route may count as having none.
-local function unread(has) for i = 1, #MH.ROUTES do has[i] = true end end
+local function markAll(has) for i = 1, #MH.ROUTES do has[i] = true end end
+
+-- The addon's categories, or what the player filed by hand, cannot be read: every item stays.
+local function unread(has)
+  has.unread = true
+  markAll(has)
+  return function() return false end
+end
 
 -- BetterBags: the category of the slot without "Recent Items" (derived.base), else the one its bag shows. Its list has
 -- every custom category; the built-in ones ("Trade Goods") are named per item, so one counts while a slot shows it (MH.Scan).
 local function betterBagsMatcher(has)
   local items, addon = betterBags()
+  if not items then return unread(has) end
   local filed = {}
   local okc, cats = pcall(function() return addon:GetModule("Categories", true):GetAllCategories() end)
   if okc and type(cats) == "table" then
@@ -186,7 +196,7 @@ local function betterBagsMatcher(has)
       end
     end
   else
-    unread(has)
+    markAll(has) -- a slot still tells its category
   end
   return function(e)
     local ok, data = pcall(items.GetItemDataFromSlotKey, items, e.bag .. "_" .. e.slot)
@@ -205,10 +215,12 @@ end
 -- route whose search Syndicator matches. Its settings are the character's profile, before profiles the table itself.
 local function baganatorMatcher(has)
   local cfg = BAGANATOR_CONFIG
-  if type(cfg.Profiles) == "table" then cfg = cfg.Profiles[BAGANATOR_CURRENT_PROFILE or "DEFAULT"] or cfg.Profiles.DEFAULT end
-  local cats = type(cfg) == "table" and type(cfg.custom_categories) == "table" and cfg.custom_categories or nil
-  if not cats then unread(has); cats = {} end
-  local mods = type(cfg) == "table" and type(cfg.category_modifications) == "table" and cfg.category_modifications or {}
+  if type(cfg) == "table" and type(cfg.Profiles) == "table" then
+    cfg = cfg.Profiles[BAGANATOR_CURRENT_PROFILE or "DEFAULT"] or cfg.Profiles.DEFAULT
+  end
+  if type(cfg) ~= "table" then return unread(has) end
+  local cats, mods = cfg.custom_categories, cfg.category_modifications
+  if type(cats) ~= "table" or type(mods) ~= "table" then return unread(has) end
   local addedTo, searches = {}, {}
   for key, m in pairs(mods) do
     if type(m) == "table" and type(m.addedItems) == "table" then
@@ -250,8 +262,8 @@ end
 local function bagnonMatcher(has)
   local sets = bagnonSets()
   local rules = {}
-  if type(sets.customRules) ~= "table" then unread(has) end
-  for _, rule in ipairs(type(sets.customRules) == "table" and sets.customRules or {}) do
+  if type(sets.customRules) ~= "table" then return unread(has) end
+  for _, rule in ipairs(sets.customRules) do
     local r = type(rule) == "table" and MH.RouteFor(rule.title)
     if r then mark(has, rule.title) end
     if r and type(rule.search) == "string" and rule.search ~= "" then rules[#rules + 1] = { r = r, search = rule.search } end
@@ -273,22 +285,21 @@ local function bagnonMatcher(has)
   end
 end
 
--- The sell verdict: the route whose way is the item's best way to sell. Stays in the bags: a profession tool this character
--- uses, an item Polestar says a quest or guide step needs, an item marked Keep (Kept), and an item with any unit held
--- for a tracked SkillUp route (SA.HoldBack's notion; the whole stack stays, not only the held units). SA.HeldUnits is
--- min(units, held), so the slot's own count tells whether any is held. A slot is priced
--- for all the item's bag units (SA.BagUnits), as the Bags page prices the item, so every slot of it takes one route.
-local function verdictMatcher()
+-- What stays in the bags on every route, a category's or the verdict's (AGB-739): a profession tool this character uses, an
+-- item Polestar says a quest or guide step needs, an item marked Keep (Kept), and an item with any unit held for a
+-- tracked SkillUp route (SA.HoldBack's notion; the whole stack stays, not only the held units). SA.HeldUnits is
+-- min(units, held), so the slot's own count tells whether any is held.
+local function heldBack(e, ctx)
   local SA = A.SellAdvisor
-  local db, now = A.DB.Get(), time()
-  local ctx = SA.Context(db, now)
-  local held = {}
+  return SA.ToolInUse(e, ctx) or A.Polestar.Needed(e.itemID) or A.Kept.Is(ctx.db, e.itemID)
+    or SA.HeldUnits(ctx.db, e.itemID, e.count or 1, ctx.now) > 0
+end
+
+-- The sell verdict: the route whose way is the item's best way to sell. A slot is priced for all the item's bag units
+-- (SA.BagUnits), as the Bags page prices the item, so every slot of it takes one route.
+local function verdictMatcher(ctx)
+  local SA = A.SellAdvisor
   return function(e)
-    if SA.ToolInUse(e, ctx) then return nil end
-    if A.Polestar.Needed(e.itemID) then return nil end
-    if A.Kept.Is(db, e.itemID) then return nil end
-    if held[e.itemID] == nil then held[e.itemID] = SA.HeldUnits(db, e.itemID, e.count or 1, now) > 0 end
-    if held[e.itemID] then return nil end
     local slotCount = e.count
     e.count = SA.BagUnits(e)
     local ok, r = pcall(SA.Evaluate, e, ctx)
@@ -300,6 +311,24 @@ local function verdictMatcher()
 end
 
 local MATCHER = { betterbags = betterBagsMatcher, baganator = baganatorMatcher, bagnon = bagnonMatcher }
+
+-- The bag addon is there but cannot be read, for the panel's tooltip and the setup page.
+function MH.UnreadText(src) return L["Your %s cannot be read: nothing is picked."]:format(MH.SOURCE_LABEL[src]) end
+
+-- Who picks the items, for the setup page: "Your Baganator categories pick: Auction. The sell verdict picks the rest."
+-- Second value: the bag addon has a category for a route (nil: it cannot be read). "" when nothing picks.
+function MH.PickText()
+  local src, has, words, open = MH.Source(), {}, {}, false
+  if src then MATCHER[src](has) end
+  if has.unread then return MH.UnreadText(src), nil end
+  for i = 1, #MH.ROUTES do
+    if has[i] then words[#words + 1] = MH.Word(i) else open = true end
+  end
+  local out = {}
+  if words[1] then out[1] = L["Your %s pick: %s."]:format(MH.SOURCE_LABEL[src], table.concat(words, ", ")) end
+  if open and MH.Fallback() then out[#out + 1] = words[1] and L["The sell verdict picks the rest."] or L["The sell verdict picks the items."] end
+  return table.concat(out, " "), words[1] ~= nil
+end
 
 -- ## Send Mail frame ----------------------------------------------------------------------------
 
@@ -352,8 +381,9 @@ end
 
 -- ## Scan and lines -----------------------------------------------------------------------------
 
--- The bags now: { source, decides, attached, recipient, routes = { [i] = { items = {e...}, locked = n, by } } }. by says
--- what picks the route's items: "category" (the bag addon's), "verdict" (it has none for the route: the sell verdict), or
+-- The bags now: { source, unread, decides, attached, recipient, routes = { [i] = { items = {e...}, locked = n, held = n,
+-- by } } }. unread: the bag addon is there but cannot be read, so nothing is picked. held counts the slots the route would
+-- take that stay in the bags (heldBack). by says what picks the route's items: "category" (the bag addon's), "verdict" (it has none for the route: the sell verdict), or
 -- nil (none, and the verdict is off). A locked item is held by the client (attached to this mail, or on the cursor) and
 -- is not attached again. Ignored items (Ledger/IgnoredItems.lua) are on no route.
 function MH.Scan()
@@ -361,7 +391,7 @@ function MH.Scan()
   local src = MH.Source()
   local has, fallback = {}, MH.Fallback()
   local match = src and MATCHER[src](has)
-  local out = { source = src, attached = MH.Attached(), recipient = MH.Recipient(), routes = {} }
+  local out = { source = src, unread = has.unread, attached = MH.Attached(), recipient = MH.Recipient(), routes = {} }
   local found, rest = {}, {}
   local api = SA.ContainerApi()
   if api and (match or fallback) then
@@ -386,17 +416,20 @@ function MH.Scan()
   local open = false
   for i = 1, #MH.ROUTES do
     local by = has[i] and "category" or (fallback and "verdict") or nil
-    out.routes[i] = { items = {}, locked = 0, by = by }
+    out.routes[i] = { items = {}, locked = 0, held = 0, by = by }
     out.decides, open = out.decides or by ~= nil, open or by == "verdict"
   end
+  if not (found[1] or open and rest[1]) then return out end
+  local ctx = SA.Context(A.DB.Get(), time())
   local function add(i, e)
     local r = out.routes[i]
+    if heldBack(e, ctx) then r.held = r.held + 1; return end
     r.items[#r.items + 1] = e
     if e.locked then r.locked = r.locked + 1 end
   end
   for _, f in ipairs(found) do add(f[1], f[2]) end
   if open and rest[1] then
-    local verdict = verdictMatcher()
+    local verdict = verdictMatcher(ctx)
     for _, e in ipairs(rest) do
       local i = verdict(e)
       if i and out.routes[i].by == "verdict" then add(i, e) end

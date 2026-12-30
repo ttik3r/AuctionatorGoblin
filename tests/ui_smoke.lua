@@ -14107,6 +14107,20 @@ do
     click(SP.cards[2], "Setup: Goblinomics card"); tickSeconds(0.3); checkNoErrors("setup mode")
     check(A.Mode.Pro() and view.page == "setup", "Setup: the Goblinomics card should turn Goblinomics on and stay in setup")
     local hasAlts = #MH.Alts(A.DB.Get()) > 0
+    -- who picks the mail's items: a bag addon's category only when it has one (AGB-739)
+    local function mailPicks(where)
+      local bagan, bcfg = rawget(_G, "Baganator"), rawget(_G, "BAGANATOR_CONFIG")
+      rawset(_G, "Baganator", {})
+      for _, c in ipairs({ { cats = {}, says = "The sell verdict picks the items." },
+        { cats = { ["1"] = { name = "Auction", search = "" } }, says = "Your Baganator categories pick: Auction. The sell verdict picks the rest." } }) do
+        rawset(_G, "BAGANATOR_CONFIG", { Profiles = { DEFAULT = { custom_categories = c.cats, category_modifications = {} } } })
+        SP:Refresh(); tickSeconds(0.1)
+        check(visibleTexts():find(c.says, 1, true), "Setup, " .. where .. ": should say " .. c.says)
+        check(c.cats["1"] or not visibleTexts():find("Baganator categories", 1, true), "Setup, " .. where .. ": names Baganator categories it does not have")
+      end
+      rawset(_G, "Baganator", bagan); rawset(_G, "BAGANATOR_CONFIG", bcfg)
+      SP:Refresh(); tickSeconds(0.1); checkNoErrors("setup mail picks, " .. where)
+    end
     check((SP.step == "alts") == hasAlts, "Setup: the Alts step should show exactly when there are alts, got " .. tostring(SP.step))
     if hasAlts then
       local first = MH.Alts(A.DB.Get())[1]
@@ -14116,9 +14130,11 @@ do
       SP:Key(math.min(#MH.Alts(A.DB.Get()), 7) + 1); tickSeconds(0.2)
       check(MH.Alt(2) == nil, "Setup: the Not yet key should leave the disenchanter empty")
       check(visibleTexts():find("Change it in Settings > Mail > Mail helper.", 1, true), "Setup: the mail helper line is missing")
+      mailPicks("Alts")
       click(visibleButton("Continue"), "Setup: Continue after Alts"); tickSeconds(0.3)
     end
     check(SP.step == "addons" and visibleTexts():find("Auctionator", 1, true) and visibleTexts():find("Add-ons installed later", 1, true), "Setup: the Add-ons step is missing")
+    mailPicks("Add-ons")
     -- Forever Profiteer's ledger without Journalator: the history tile offers Profiteer, on, with its count (AGB-626)
     ForeverProfiteerDB = { ledger = { tx = {
       { type = "quest", t = time() - 600, char = "Aldric Smith-CAMWOWUS2Realm8Normal", amount = 100, note = "Smoke Quest" } } } }
@@ -17135,6 +17151,24 @@ do
     check(first:GetText():find("Auction", 1, true) and first:GetText():find("No ", 1, true), "an empty Auction category does not decide: " .. first:GetText())
     hover(first)
     check(tipText():find("From your Baganator categories.", 1, true), "Mail helper tooltip does not name the categories: " .. tipText())
+    GameTooltip:Hide()
+    -- an item filed there by hand and marked Keep stays, and the tooltip says why
+    local kept
+    for slot = 1, 16 do
+      local e = A.SellAdvisor.ReadSlot(A.SellAdvisor.ContainerApi(), 0, slot)
+      if e and not A.SellAdvisor.SkipReason(e) then kept = e.itemID; break end
+    end
+    check(kept, "no bag item to keep for the Mail helper")
+    BAGANATOR_CONFIG.Profiles.DEFAULT.category_modifications["1"] = { addedItems = { ["i:" .. tostring(kept)] = true } }
+    local was = A.Kept.Is(A.DB.Get(), kept)
+    A.Kept.Set(A.DB.Get(), kept, true, time())
+    U_.RefreshMailHelper(); hover(first)
+    check(tipText():find("held back: Keep, SkillUp, Polestar or a tool you use.", 1, true), "Mail helper tooltip does not say what Keep holds back: " .. tipText())
+    GameTooltip:Hide()
+    A.Kept.Set(A.DB.Get(), kept, was, time())
+    BAGANATOR_CONFIG = nil
+    U_.RefreshMailHelper(); hover(first)
+    check(tipText():find("Your Baganator categories cannot be read: nothing is picked.", 1, true), "Mail helper tooltip does not say Baganator cannot be read: " .. tipText())
     GameTooltip:Hide()
     rawset(_G, "Baganator", bagan); rawset(_G, "BAGANATOR_CONFIG", bcfg)
     U_.RefreshMailHelper()

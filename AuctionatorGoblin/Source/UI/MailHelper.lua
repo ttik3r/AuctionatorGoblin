@@ -64,9 +64,11 @@ local function lineEnter(self)
     if k > 12 then tip:Line(L["+%d more"]:format(#r.items - 12), "dim"); break end
     tip:Line((e.link or L["item %s"]:format(e.itemID)) .. (e.count > 1 and (" x" .. e.count) or ""), "white")
   end
-  if #r.items == 0 then tip:Line(L["None in your bags."], "dim") end
+  if r.held > 0 then tip:Line(L["%d held back: Keep, SkillUp, Polestar or a tool you use."]:format(r.held), "dim")
+  elseif #r.items == 0 then tip:Line(L["None in your bags."], "dim") end
   local bag, from = MH.SOURCE_LABEL[scan.source], nil
   if not bag then from = r.by and L["No bag addon: the AGB sell verdict picks."] or L["No bag addon found."]
+  elseif scan.unread then from = MH.UnreadText(scan.source)
   elseif r.by == "category" then from = L["From your %s."]:format(bag)
   else from = (r.by and L["No \"%s\" in your %s: the AGB sell verdict picks."] or L["No \"%s\" in your %s."]):format(MH.Word(i), bag) end
   tip:Foot(from)

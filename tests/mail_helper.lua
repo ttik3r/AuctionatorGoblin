@@ -206,7 +206,7 @@ return function(A, eq, fresh, NOW)
             end
           end
         end
-        BAGANATOR_CONFIG = { Version = 1, Profiles = { DEFAULT = { custom_categories = {} },
+        BAGANATOR_CONFIG = { Version = 1, Profiles = { DEFAULT = { custom_categories = {}, category_modifications = {} },
           Mine = { custom_categories = not noData and cats or nil, category_modifications = mods } } }
         BAGANATOR_CURRENT_PROFILE = "Mine"
         Baganator = { API = {} }
@@ -243,13 +243,17 @@ return function(A, eq, fresh, NOW)
       local one, two, scan = with(addon)
       is(addon .. ": no category for either route, the verdict picks both", one, two, "101,104", "102,105")
       eq(scan.decides, true, addon .. ": the verdict decides")
+      local label, picks, feeds = MH.SOURCE_LABEL[addon], MH.PickText()
+      eq(picks .. tostring(feeds), "The sell verdict picks the items.false", addon .. ": setup names no category")
       eq(plain((MH.Label(1, scan))) .. " / " .. plain((MH.Line(2, scan))), "Send 2 AH / Send 2 Disenchant items to Dustmancer",
         addon .. ": the verdict's line names the route, not a category word")
 
       one, two = with(addon, { ["My Auction"] = 103, Disenchant = 101 })
       is(addon .. ": both categories, they alone decide", one, two, "103", "101")
+      eq((MH.PickText()), "Your " .. label .. " pick: Auction, Disenchant.", addon .. ": setup names both")
       one, two, scan = with(addon, { Auction = 103 })
       is(addon .. ": only an Auction category, the verdict picks Disenchant", one, two, "103", "102,105")
+      eq((MH.PickText()), "Your " .. label .. " pick: Auction. The sell verdict picks the rest.", addon .. ": setup names the one it has")
       MH.SetWord(1, "Stuff")
       one, two, scan = with(addon, { ["AH stuff"] = 103 })
       eq(plain((MH.Label(1, scan))) .. " / " .. plain((MH.Label(2, scan))), "Send 1 Stuff / Send 2 Disenchant",
@@ -276,12 +280,14 @@ return function(A, eq, fresh, NOW)
       noData = true
       one, two = with(addon, { Auction = 103 })
       is(addon .. ": its settings cannot be read, nothing goes", one, two, "", "")
+      if addon ~= "betterbags" then eq((MH.PickText()), "Your " .. label .. " cannot be read: nothing is picked.", addon .. ": and setup says so") end
       noData = false
 
       MH.SetFallback(false)
       one, two, scan = with(addon, { Auction = 103 })
       is(addon .. ": the verdict off, a route with no category gets nothing", one, two, "103", "")
       eq(plain((MH.Label(2, scan))), "No Disenchant items", addon .. ": and its line says so")
+      eq((MH.PickText()), "Your " .. label .. " pick: Auction.", addon .. ": setup does not name the verdict when it is off")
       MH.SetFallback(true)
     end
 
@@ -313,6 +319,58 @@ return function(A, eq, fresh, NOW)
     SA.Evaluate = judge
     GetProfessions, GetProfessionInfo, A.SkillUp.RouteHold, Polestar = oldGP, oldGPI, oldHold, savedPolestar
 
+    -- Keep, a SkillUp hold, Polestar and a tool in use win over a bag category too, by search or filed by hand
+    do
+      local gp, gpi, hold, pol = GetProfessions, GetProfessionInfo, A.SkillUp.RouteHold, Polestar
+      GetProfessions = function() return 1 end
+      GetProfessionInfo = function() return "Prof", 1, 75, 150, 2, 0, 393 end
+      A.SkillUp.RouteHold = function(id) if id == 111 then return 1, "Tailoring", 150 end end
+      Polestar = { API = { version = 1, IsItemNeeded = function(id) return id == 112 end } }
+      A.Kept.Set(db, 110, true, 1)
+      bag = { { id = 101, name = "Silk" }, { id = 110, name = "Kept" }, { id = 111, name = "Held", n = 20 },
+        { id = 112, name = "Needed" }, { id = 114, name = "Bound", bound = true }, { id = 7005, name = "Skinning Knife" } }
+      local bySearch, byHand = {}, {}
+      for _, it in ipairs(bag) do bySearch["Auction " .. it.id] = it.id; byHand[it.id] = "Auction" end
+      for _, addon in ipairs({ "betterbags", "baganator", "bagnon" }) do
+        local one, two, scan = with(addon, bySearch)
+        eq(scan.routes[1].held .. "/" .. scan.routes[2].held, "4/0", addon .. ": the line counts what was held back")
+        is(addon .. ": kept, held, needed, bound and tool stay when an Auction category's search matches them", one, two, "101", "")
+        if addon ~= "bagnon" then
+          one, two = with(addon, { Auction = false }, byHand)
+          is(addon .. ": and when filed under Auction by hand", one, two, "101", "")
+          eq(MH.Scan().routes[1].held, 4, addon .. ": and counts it when filed by hand")
+        end
+      end
+      A.Kept.Set(db, 110, false, 2)
+      GetProfessions, GetProfessionInfo, A.SkillUp.RouteHold, Polestar = gp, gpi, hold, pol
+    end
+
+    -- a bag addon that is there but cannot be read mails nothing: 104 and 105 are filed by hand in Mine
+    do
+      local filed = { [104] = "Mine", [105] = "Mine" }
+      local function nothing(what)
+        local scan = MH.Scan()
+        local r = scan.routes
+        eq(scan.source ~= nil and scan.unread, true, what .. ": there, but not readable")
+        eq((MH.PickText()), "Your " .. MH.SOURCE_LABEL[scan.source] .. " cannot be read: nothing is picked.", what .. ": setup says so")
+        is(what .. ", nothing goes", ids(r[1].items), ids(r[2].items), "", "")
+      end
+      stock()
+      with("baganator", { Mine = false }, filed)
+      BAGANATOR_CONFIG.Profiles.Mine.category_modifications = nil
+      nothing("Baganator: category_modifications missing")
+      BAGANATOR_CONFIG.Profiles.Mine.category_modifications = "x"
+      nothing("Baganator: category_modifications not a table")
+      BAGANATOR_CONFIG = nil
+      nothing("Baganator: there, but no config")
+      with("betterbags", { Mine = false }, filed)
+      local ace3 = LibStub("AceAddon-3.0")
+      local real = ace3:GetAddon("BetterBags")
+      local broken = { GetModule = function(_, name) if name ~= "Items" then return real:GetModule(name) end end }
+      LibStub = function(name) return name == "AceAddon-3.0" and { GetAddon = function(_, n) return n == "BetterBags" and broken or nil end } or nil end
+      nothing("BetterBags: no Items module")
+    end
+
     -- BetterBags' own categories are named per item: one counts while a slot shows it
     stock()
     MH.SetWord(1, "Trade")
@@ -326,7 +384,7 @@ return function(A, eq, fresh, NOW)
     BAGANATOR_CURRENT_PROFILE = "Deleted"
     BAGANATOR_CONFIG.Profiles.DEFAULT.custom_categories = { ["1"] = { name = "Auction", search = "id105" } }
     eq(ids(MH.Scan().routes[1].items), "105", "Baganator: an unknown profile reads DEFAULT")
-    BAGANATOR_CONFIG = { custom_categories = { ["1"] = { name = "Auction", search = "id103" } } }
+    BAGANATOR_CONFIG = { custom_categories = { ["1"] = { name = "Auction", search = "id103" } }, category_modifications = {} }
     eq(ids(MH.Scan().routes[1].items), "103", "Baganator: the old layout, without profiles")
     BAGANATOR_CONFIG = {}
     eq(#MH.Scan().routes[1].items, 0, "Baganator: no settings to read, nothing goes")
